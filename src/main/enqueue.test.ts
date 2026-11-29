@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { normalizeOptions } from '@shared/options'
 import type { EnqueueRequest, MediaItem } from '@shared/types'
 import type { DownloadManager } from './download/manager'
+import type { VerificationRunner } from './verification'
 import { inAuthScope, PARTITION } from './auth/scope'
 
 const h = vi.hoisted(() => ({ expandLazy: vi.fn(), send: vi.fn(), ytExpand: vi.fn(), youtube: vi.fn() }))
@@ -98,6 +99,20 @@ describe('YouTube 懒加载项', () => {
     h.expandLazy.mockResolvedValue([])
     await enqueue(YT_REQ)
     expect(h.ytExpand).toHaveBeenCalledWith(YT_REQ.items, { account: null })
+  })
+
+  it('展开时取得的新验证会话用于绑定实际入队的任务', async () => {
+    const videos = [yt('yt:v1', { ytId: 'v1' })]
+    let account: string | null = null
+    const run: VerificationRunner = (_url, attempt) => {
+      account = 'verified'
+      return attempt(account)
+    }
+    h.ytExpand.mockImplementationOnce((_items, { verifyRequest }: { verifyRequest: VerificationRunner }) =>
+      verifyRequest('https://www.youtube.com/playlist?list=PL1', async () => videos))
+    h.expandLazy.mockImplementationOnce(async (items: MediaItem[]) => items)
+    await enqueue(YT_REQ, undefined, { run, account: () => account })
+    expect(manager.enqueue).toHaveBeenCalledWith({ ...YT_REQ, ytAccount: 'verified', items: videos })
   })
 
   it('展开失败的播放列表算作无法获取，其余照常加入', async () => {

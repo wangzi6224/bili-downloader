@@ -4,6 +4,7 @@ import type { BrowserProfile } from '@shared/types'
 import { joinList } from '@shared/i18n'
 import { useT } from '../i18n'
 import { api, sysText, useStore } from '../store'
+import { BrowserAccessWarning } from './BrowserAccessWarning'
 import { Badge, Banner, Button, fieldCls, IconButton, Modal, ModalFooter, ModalHeader, STROKE } from './ui'
 
 export function LoginDialog() {
@@ -38,19 +39,6 @@ export function LoginDialog() {
   }
   const close = (): void => set({ loginOpen: false, loginTarget: undefined })
 
-  const chooseFolder = async (id: string): Promise<void> => {
-    setBusy('folder')
-    setError(null)
-    try {
-      const detected = await api.auth.chooseBrowserFolder(id)
-      if (detected) setProfiles(detected)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const importFrom = async (p: BrowserProfile): Promise<void> => {
     setBusy(p.id)
     setError(null)
@@ -81,7 +69,7 @@ export function LoginDialog() {
   const withLogin = profiles?.filter((p) => p.hasBiliLogin && !p.appBoundLogin) ?? []
   // Windows 上新版 Chrome、Edge 的登录只有浏览器自己读得出：提前标出来，不让用户点了才失败
   const sealed = profiles?.filter((p) => p.hasBiliLogin && p.appBoundLogin) ?? []
-  const blocked = [...new Map(profiles?.filter((p) => p.blocked).map((p) => [p.browser, p])).values()]
+  const blocked = profiles?.some((p) => p.blocked)
   const locked = profiles?.filter((p) => p.locked) ?? []
   const withoutLogin = profiles?.filter((p) => !p.hasBiliLogin && !p.blocked && !p.locked) ?? []
 
@@ -157,40 +145,14 @@ export function LoginDialog() {
                 {t('login.appBoundBanner', { browsers: joinList([...new Set(sealed.map((p) => p.browser))]) })}
               </Banner>
             )}
-            {blocked.length > 0 &&
-              (sysText.isMac ? (
-                <Banner
-                  tone="warn"
-                  actions={
-                    <div className="flex max-w-[55%] flex-wrap justify-end gap-1.5">
-                      {blocked.map((p) => (
-                        <Button
-                          key={p.id}
-                          size="sm"
-                          disabled={busy !== null}
-                          aria-label={blocked.length > 1 ? `${t('login.chooseBrowserFolder')} · ${p.browser}` : undefined}
-                          onClick={() => chooseFolder(p.id)}
-                        >
-                          {blocked.length > 1 ? p.browser : t('login.chooseBrowserFolder')}
-                        </Button>
-                      ))}
-                    </div>
-                  }
-                >
-                  {t('login.macBlocked', { browsers: joinList(blocked.map((p) => p.browser)) })}
-                </Banner>
-              ) : (
-                <Banner tone="warn">
-                  {t('login.blocked', { browsers: joinList(blocked.map((p) => p.browser)) })}
-                </Banner>
-              ))}
+            <BrowserAccessWarning profiles={profiles} busy={busy} setBusy={setBusy} setProfiles={setProfiles} setError={setError} />
             {locked.length > 0 && (
               <Banner tone="warn">
                 {t('login.locked', { browsers: joinList([...new Set(locked.map((p) => p.browser))]) })}
                 {locked.some((p) => p.appBound) && ` ${t('login.lockedAppBound')}`}
               </Banner>
             )}
-            {profiles && !withLogin.length && !sealed.length && !blocked.length && !locked.length && (
+            {profiles && !withLogin.length && !sealed.length && !blocked && !locked.length && (
               <div className="text-xs leading-relaxed text-muted">
                 {profiles.length ? t('login.noBrowserLoggedIn') : t('login.noBrowserFound')}
                 {t('login.supported', { browsers: sysText.browsers })}

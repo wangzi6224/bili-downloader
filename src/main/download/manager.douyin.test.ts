@@ -150,7 +150,7 @@ describe('锁定画质档', () => {
 })
 
 describe('平台账号变化', () => {
-  it('登录或切换账号：这个平台等待中的任务换成新账号重新排队，别的不动', () => {
+  it('登录或切换账号只恢复等待登录的任务', () => {
     const m = make()
     const login = waiting(m, 'login', { dyAccount: 'old' })
     const verify = waiting(m, 'verify')
@@ -159,11 +159,52 @@ describe('平台账号变化', () => {
     const queued = add(m, 'douyin', { dyAccount: 'old' })
     login.error = '要登录'
     m.siteLoginChanged('douyin', 'new')
-    for (const t of [login, verify]) {
-      expect(t).toMatchObject({ status: 'queued', dyAccount: 'new', error: undefined, waitReason: undefined })
-    }
+    expect(login).toMatchObject({ status: 'queued', dyAccount: 'new', error: undefined, waitReason: undefined })
+    expect(verify).toMatchObject({ status: 'waitingAuth', waitReason: 'verify' })
     expect(yt).toMatchObject({ status: 'waitingAuth', ytAccount: 'y', waitReason: 'login' })
     expect(queued.dyAccount).toBe('old')
+  })
+
+  it('重启后保留等待验证状态，普通的继续入口不会跳过验证', () => {
+    const m = make()
+    const task = waiting(m, 'verify', { ytAccount: 'a' }, 'youtube')
+    m.flush()
+    m.stopAll()
+    const restored = make()
+    restored.resume(task.id)
+    expect(restored.list()[0]).toMatchObject({ status: 'waitingAuth', waitReason: 'verify', ytAccount: 'a' })
+    expect(driver.acquire).not.toHaveBeenCalled()
+  })
+
+  it('访客验证后只给正在等待验证的访客任务绑定导入的账号', () => {
+    const m = make()
+    const guest = waiting(m, 'verify', {}, 'youtube')
+    const other = waiting(m, 'verify', { ytAccount: 'old' }, 'youtube')
+    m.siteVerified('youtube', null, 'imported')
+    expect(guest).toMatchObject({ status: 'fetching', ytAccount: 'imported' })
+    expect(other).toMatchObject({ status: 'waitingAuth', ytAccount: 'old' })
+    m.stopAll()
+  })
+
+  it('同账号通过验证时清除暂停任务的验证标记，等用户继续', () => {
+    const m = make()
+    const task = waiting(m, 'verify', { dyAccount: 'a' })
+    m.pause(task.id)
+    m.siteVerified('douyin', 'a')
+    expect(task).toMatchObject({ status: 'paused', waitReason: undefined, dyAccount: 'a' })
+    m.resume(task.id)
+    expect(task.status).toBe('fetching')
+    m.stopAll()
+  })
+
+  it('移除账号后将它的等待验证任务留在暂停状态', () => {
+    const m = make()
+    const task = waiting(m, 'verify', { dyAccount: 'removed' })
+    m.siteAccountRemoved('douyin', 'removed')
+    m.siteVerified('douyin', null)
+    expect(task).toMatchObject({ status: 'paused', waitReason: undefined, dyAccount: undefined })
+    expect(driver.acquire).not.toHaveBeenCalled()
+    m.stopAll()
   })
 
   it('改选不登录时保留任务原来的账号；排上后立即开始', () => {
@@ -215,8 +256,8 @@ describe('平台账号变化', () => {
     m.stopAll()
   })
 
-  it('分账号时重启后，等待中的抖音任务改为暂停（没有可等的 B站账号）', () => {
-    const waitingTask = { id: 'w', item: item(), options: normalizeOptions({}), status: 'waitingAuth', waitReason: 'verify', accountMid: 1 }
+  it('分账号时重启后，等待登录的抖音任务改为暂停（没有可等的 B站账号）', () => {
+    const waitingTask = { id: 'w', item: item(), options: normalizeOptions({}), status: 'waitingAuth', waitReason: 'login', accountMid: 1 }
     writeFileSync(stateFile(), JSON.stringify([waitingTask]))
     const accounts = { run: vi.fn(), status: vi.fn(), partition: vi.fn() }
     expect(new DownloadManager(join(root, 'tmp'), stateFile(), () => settings, accounts as never).list()[0].status).toBe('paused')

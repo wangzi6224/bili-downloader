@@ -15,6 +15,7 @@ import type {
   SourceDetails,
   SourceRef,
   Subscription,
+  VerificationSite,
   WatermarkMethod,
   WatermarkRegion
 } from '@shared/types'
@@ -24,6 +25,8 @@ import type { accounts } from './auth/accounts'
 import { activeRevision, activeScope, authScope, inAuthScope, isRetired, type AuthScope } from './auth/scope'
 import { importFromBrowser, listBrowserProfiles } from './auth/browserImport'
 import { chooseBrowserFolder } from './auth/browserFolder'
+import { DY_SITE } from './douyin/cookies'
+import { YT_SITE } from './youtube/cookies'
 import { importCookieText } from './auth/cookieImport'
 import { openLoginWindow } from './auth/loginWindow'
 import { biliSession } from './auth/session'
@@ -179,7 +182,10 @@ export function registerIpc({ manager, subs, mcp, agents, enqueue, updater, acco
   handle('auth:assignLegacy', (mid: number) => accounts?.assignLegacy(mid))
   handle('auth:login', (target?: LoginTarget) => accounts ? accounts.login(openLoginWindow, target) : openLoginWindow())
   handle('auth:listBrowsers', () => listBrowserProfiles())
-  handle('auth:chooseBrowserFolder', (id: string) => chooseBrowserFolder(id, getMainWindow()))
+  handle('auth:chooseBrowserFolder', (id: string, site?: VerificationSite) => {
+    if (site === undefined) return chooseBrowserFolder(id, getMainWindow())
+    return chooseBrowserFolder(id, getMainWindow(), { youtube: YT_SITE, douyin: DY_SITE }[site])
+  })
   handle('auth:import', (id: string, target?: LoginTarget) =>
     accounts ? accounts.login(() => importFromBrowser(id), target) : importFromBrowser(id))
   handle('auth:importCookie', (text: string, target?: LoginTarget) =>

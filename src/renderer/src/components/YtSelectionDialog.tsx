@@ -39,6 +39,7 @@ import { currentYtAccount, sizeHint, ytDefaultOptions, ytDefaultQuality, ytFallb
 import { intervals } from './SubscriptionsPage'
 import { Section } from './OptionsEditor'
 import { YtOptionsEditor, type YtEditable } from './YtOptionsEditor'
+import { VerificationBanners } from './VerificationDialog'
 import { Badge, Banner, Button, Dropdown, IconButton, Input, MenuItem, Modal, Select, STROKE } from './ui'
 
 /** 自动加载全部分页时每页的间隔 */
@@ -63,7 +64,16 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
   const t = useT()
   const set = useStore((s) => s.set)
   const settings = useStore((s) => s.settings)!
-  const account = useStore((s) => currentYtAccount(s.ytAccounts))
+  const accounts = useStore((s) => s.ytAccounts)
+  const sourceAccount = useRef(result.ytAccount)
+  const [displayAccount, setDisplayAccount] = useState(result.ytAccount)
+  const account = displayAccount === undefined ? currentYtAccount(accounts) : accounts?.accounts.find((item) => item.id === displayAccount)
+  const rememberAccount = (next?: string | null): void => {
+    // 先前的访客请求可能在验证完成后才返回，保留已经验证的账号。
+    if (next === undefined || (next === null && sourceAccount.current)) return
+    sourceAccount.current = next
+    setDisplayAccount(next)
+  }
 
   const [groups, setGroups] = useState<MediaGroup[]>(result.groups)
   const [paging, setPaging] = useState<Paging | undefined>(result.paging)
@@ -116,10 +126,11 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
     let alive = true
     setInfo(null)
     setInfoError(null)
-    api.yt
-      .streamInfo(probe)
+    const lookup = sourceAccount.current === undefined ? api.yt.streamInfo(probe) : api.yt.streamInfo(probe, sourceAccount.current)
+    lookup
       .then((s) => {
         if (!alive) return
+        rememberAccount(s.ytAccount)
         setInfo(s)
         const best = ytDefaultQuality([ytFallbackQualities()[0], ...s.qualities], settings.youtube.defaultQn)
         if (best) setQn((cur) => (qnPicked.current && (cur === 0 || s.qualities.some((q) => q.qn === cur)) ? cur : best.qn))
@@ -132,7 +143,9 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
 
   const appendPage = async (page: number): Promise<boolean> => {
     if (paging?.source.type !== 'yt') return false
-    const r = await api.yt.parseMore(paging.source.url, page)
+    const { url } = paging.source
+    const r = await (sourceAccount.current === undefined ? api.yt.parseMore(url, page) : api.yt.parseMore(url, page, sourceAccount.current))
+    rememberAccount(r.ytAccount)
     setGroups((gs) => appendToFirst(gs, r.items))
     setPaging({ ...paging, page, total: r.total, hasMore: r.hasMore })
     return r.hasMore
@@ -182,7 +195,9 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
     try {
       const notes: string[] = []
       for (const b of enqueueBatches(result, groups, items)) {
-        const note = await api.yt.enqueue({ ...b, options })
+        const req = { ...b, options }
+        const { note, ytAccount } = await (sourceAccount.current === undefined ? api.yt.enqueue(req) : api.yt.enqueue(req, sourceAccount.current))
+        rememberAccount(ytAccount)
         if (note) notes.push(note)
       }
       if (notes.length) set({ ytNotice: notes.join(t('input.separator')) })
@@ -267,6 +282,7 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
         <IconButton icon={X} label={t('selection.close')} onClick={close} className="self-start" />
       </div>
 
+      <VerificationBanners site="youtube" inSelection />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col border-r border-line">
           {showList && (

@@ -4,6 +4,7 @@ import type { BrowserProfile, DyAccount } from '@shared/types'
 import { currentDyAccount } from '../dyView'
 import { useT } from '../i18n'
 import { api, useStore } from '../store'
+import { BrowserAccessWarning } from './BrowserAccessWarning'
 import { Badge, Banner, Button, fieldCls, Group, IconButton, Modal, ModalFooter, ModalHeader, STROKE } from './ui'
 
 /** 登录抖音：扫码（推荐）、从浏览器读取，或手动粘贴 cookie */
@@ -54,6 +55,7 @@ export function DyLoginDialog() {
   const withLogin = profiles?.filter((p) => p.hasBiliLogin && !p.appBoundLogin && !p.blocked) ?? []
   const sealed = profiles?.filter((p) => p.hasBiliLogin && p.appBoundLogin) ?? []
   const locked = profiles?.filter((p) => p.locked) ?? []
+  const blocked = profiles?.some((p) => p.blocked)
   const section = 'flex items-center gap-2 text-[13px] font-medium'
 
   return (
@@ -81,7 +83,7 @@ export function DyLoginDialog() {
               {t('login.fromBrowser')}
             </button>
             <div className="flex-1" />
-            {browserOpen && <IconButton icon={RefreshCw} label={t('login.redetect')} size="sm" onClick={detect} />}
+            {browserOpen && <IconButton icon={RefreshCw} label={t('login.redetect')} size="sm" disabled={busy === 'folder'} onClick={detect} />}
           </div>
           {browserOpen && (
             <div className="mt-2 flex flex-col gap-1.5">
@@ -107,8 +109,9 @@ export function DyLoginDialog() {
                 </div>
               ))}
               {sealed.length > 0 && <Banner tone="warn">{t('dyUi.appBound')}</Banner>}
+              <BrowserAccessWarning site="douyin" profiles={profiles} busy={busy} setBusy={setBusy} setProfiles={setProfiles} setError={setError} />
               {locked.length > 0 && <Banner tone="warn">{t('dyUi.browserLocked', { browser: locked[0].browser })}</Banner>}
-              {profiles !== null && !withLogin.length && !sealed.length && <div className="text-xs leading-relaxed text-muted">{t('dyUi.noBrowserLogin')}</div>}
+              {profiles !== null && !withLogin.length && !sealed.length && !blocked && !locked.length && <div className="text-xs leading-relaxed text-muted">{t('dyUi.noBrowserLogin')}</div>}
               <div className="text-xs leading-relaxed text-muted">{t('dyUi.importHint')}</div>
             </div>
           )}

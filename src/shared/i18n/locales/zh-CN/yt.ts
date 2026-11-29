@@ -6,7 +6,7 @@ export default {
   engineUnreachable: '下载 YouTube 组件失败：{reason}。请检查网络，或在“设置 → 网络与高级”里配置代理',
   engineBroken: 'YouTube 组件无法运行：{reason}',
   engineBlocked: 'YouTube 组件被安全软件拦下了，请把 {path} 加入杀毒软件的白名单后重试',
-  errBot: 'YouTube 要求验证不是机器人（{reason}）。稍后会自动重试；在账号里导入 YouTube 登录后通常就好了',
+  errRateLimit: 'YouTube 暂时限制了请求频率（{reason}），请稍后再试。',
   errAge: '这个视频有年龄限制，要登录 YouTube 才能下载（{reason}）',
   errMembers: '这是频道会员专享的视频，要用已加入会员的 YouTube 账号登录（{reason}）',
   errLogin: '要登录 YouTube 才能下载（{reason}）',

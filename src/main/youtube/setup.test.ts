@@ -151,7 +151,7 @@ describe('registerYoutubeIpc', () => {
 
   it('加入下载时带上当前 YouTube 账号', async () => {
     const req = { title: 'x', items: [] } as unknown as EnqueueRequest
-    expect(await call('yt:enqueue', req)).toBe('提示')
+    expect(await call('yt:enqueue', req)).toEqual({ note: '提示', ytAccount: 'acc1' })
     expect(enqueue).toHaveBeenCalledWith({ ...req, ytAccount: 'acc1' })
   })
 

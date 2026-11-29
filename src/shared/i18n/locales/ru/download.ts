@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 // 下载、合并、附加内容（封面、字幕、弹幕）相关的报错和提示
 export default {
+  verificationRequired: '{site} запрашивает проверку',
+  verificationCanceled: 'Проверка отменена. Анализ остановлен.',
+  verificationFinished: 'Этот запрос проверки завершён.',
+  verificationRepeated: 'Платформа всё ещё запрашивает проверку. Повторите попытку, когда будете готовы.',
+  verificationYoutube: 'Пройдите проверку или войдите в YouTube в браузере, затем вернитесь сюда.',
+  verificationBrowser: 'Импортируйте сеанс из браузера, в котором прошли проверку.',
+  verificationContinue: 'Проверка пройдена, продолжить',
+  verificationLater: 'Позже',
+  verificationWrongAccount: 'Используйте аккаунт YouTube, связанный с этими задачами ({account}).',
+  verificationCancelParsing: 'Отменить анализ',
   // errors.ts：文件系统错误
   diskFull: 'Недостаточно места на диске',
   /** 拼在下面几条报错后面，指出出错的路径 */

@@ -1,4 +1,5 @@
 import { session } from 'electron'
+import { Agent, ProxyAgent, Socks5ProxyAgent } from 'undici'
 import { t } from '@shared/i18n'
 import type { NetworkStatus, Settings } from '@shared/types'
 import { biliSession } from '../auth/session'
@@ -73,5 +74,22 @@ export async function ytProxy(s: Settings, resolve: (url: string) => Promise<str
     return normalizeProxyUrl(raw)
   } catch {
     return ''
+  }
+}
+
+/** YouTube 账号检查跟随 YouTube 的代理解析，避免 PAC 按 B站域名选出的路由被复用。 */
+export async function fetchYoutubeAccount(input: string | URL | Request, init: RequestInit | undefined, proxy: string): Promise<Response> {
+  const options = { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }
+  // SOCKS4 仅由 yt-dlp 支持，账号请求继续使用主进程现有的代理。
+  if (/^socks4a?:/i.test(proxy)) return fetch(input, options)
+  const dispatcher = /^socks5h?:/i.test(proxy)
+    ? new Socks5ProxyAgent(proxy.replace(/^socks5h?:/i, 'socks5:'))
+    : proxy ? new ProxyAgent(proxy) : new Agent()
+  const request = { ...options, dispatcher }
+  try {
+    return await fetch(input, request)
+  } finally {
+    // 让调用方先读完响应体再关闭配套连接。
+    void dispatcher.close().catch(() => undefined)
   }
 }

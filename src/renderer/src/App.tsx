@@ -13,6 +13,7 @@ import { Sidebar } from './components/Sidebar'
 import { SubscriptionsPage } from './components/SubscriptionsPage'
 import { TaskList } from './components/TaskList'
 import { UpdateDialog } from './components/UpdateDialog'
+import { VerificationBanners, VerificationPrompt } from './components/VerificationDialog'
 import { UrlInput } from './components/UrlInput'
 import { YtLoginDialog } from './components/YtAccounts'
 import { YtSelectionDialog } from './components/YtSelectionDialog'
@@ -44,7 +45,16 @@ export default function App() {
     void api.yt.engine.status().then((ytEngine) => set({ ytEngine }))
     void api.dy.accounts().then((dyAccounts) => set({ dyAccounts }))
     void api.dy.status().then((dyStatus) => set({ dyStatus }))
+    let receivedVerification = false
+    const offVerification = api.verification.onChanged((verification) => {
+      receivedVerification = true
+      set({ verification })
+    })
+    void api.verification.list().then((verification) => {
+      if (!receivedVerification) set({ verification })
+    })
     const offs = [
+      offVerification,
       api.dy.onAccountsChanged((dyAccounts) => set({ dyAccounts })),
       api.dy.onStatus((dyStatus) => set({ dyStatus })),
       api.yt.onAccountsChanged((ytAccounts) => set({ ytAccounts })),
@@ -108,6 +118,7 @@ export default function App() {
               </div>
             )
           })}
+          {!(site === 'youtube' && s.ytParse) && !(site === 'douyin' && s.dyParse) && <VerificationBanners site={site} />}
           <TaskList />
         </div>
         {s.view === 'subs' && <SubscriptionsPage />}
@@ -122,7 +133,8 @@ export default function App() {
       {s.dyLoginOpen && <DyLoginDialog />}
       {s.closeAsk && <CloseDialog />}
       {/* 不打断正在进行的登录、选择和关闭询问，等它们结束再弹 */}
-      {s.updateOpen && !s.parse && !s.ytParse && !s.dyParse && !s.loginOpen && !s.ytLoginOpen && !s.dyLoginOpen && !s.closeAsk && <UpdateDialog />}
+      {s.updateOpen && !s.parse && !s.ytParse && !s.dyParse && !s.loginOpen && !s.ytLoginOpen && !s.dyLoginOpen && !s.closeAsk && !s.verification.some((request) => request.open) && <UpdateDialog />}
+      {!s.closeAsk && <VerificationPrompt />}
     </div>
   )
 }

@@ -148,6 +148,14 @@ describe('verify', () => {
     expect(gate.snapshot('acc')).toEqual({ state: 'verify' })
   })
 
+  it('重启没记住触发请求时验证对应作品，空响应不算通过', async () => {
+    const { api, gate, transport } = setup(raw(''))
+    const probe: DyRequest = { endpoint: 'detail', query: { aweme_id: ID } }
+    await expect(api.verify('acc', undefined, probe)).rejects.toBeInstanceOf(DyVerifyError)
+    expect(transport.verify).toHaveBeenCalledWith('acc', probe, undefined)
+    expect(gate.snapshot('acc').state).toBe('verify')
+  })
+
   it('验证时被限流就进入冷却', async () => {
     const { api, gate } = setup(raw('', 429))
     gate.requireVerify('acc')

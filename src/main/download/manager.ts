@@ -6,7 +6,7 @@ import { joinList, t as tr } from '@shared/i18n'
 import { KIND_TYPE_LABEL, renderTemplate, type NamingValues } from '@shared/naming'
 import { normalizeOptions } from '@shared/options'
 import { downloadDirOf, SITES, siteConcurrency, siteItemUrl, siteOf, siteOfKind } from '@shared/site'
-import type { EnqueueRequest, MediaItem, MediaMeta, ProcessingInfo, Settings, Site, TaskInfo, WatermarkMethod, WatermarkRegion } from '@shared/types'
+import type { EnqueueRequest, MediaItem, MediaMeta, ProcessingInfo, Settings, Site, TaskInfo, VerificationSite, WatermarkMethod, WatermarkRegion } from '@shared/types'
 import { withWatermarkNote, WM_NOTE } from '@shared/watermark'
 import { AuthExpiredError, UnsupportedError } from '../bili/http'
 import { readJsonArray, writeJson } from '../store'
@@ -25,8 +25,7 @@ import { canEmbedCover } from './formats'
 import { mux } from './mux'
 
 /** B站以外的平台：账号记在任务各自的字段上 */
-type OtherSite = Exclude<Site, 'bili'>
-const ACCOUNT_FIELD = { youtube: 'ytAccount', douyin: 'dyAccount' } as const satisfies Record<OtherSite, keyof TaskInfo>
+const ACCOUNT_FIELD = { youtube: 'ytAccount', douyin: 'dyAccount' } as const satisfies Record<VerificationSite, keyof TaskInfo>
 /** 驱动锁定的格式记在任务的哪个字段上，续传时沿用 */
 const LOCK_FIELD: Partial<Record<Site, 'ytFormat' | 'dyFormat'>> = { youtube: 'ytFormat', douyin: 'dyFormat' }
 
@@ -97,6 +96,7 @@ export class DownloadManager extends EventEmitter {
   /** 应用正在退出，不再启动新任务 */
   private stopped = false
   private authBlocked = false
+  private youtubeGuestSession?: { account: string }
   private wasActive = false
   /** 本轮（从空闲到再次空闲）完成和失败的任务数 */
   private batch = { done: 0, failed: 0 }
@@ -110,7 +110,7 @@ export class DownloadManager extends EventEmitter {
     private accounts?: Pick<typeof accountRegistry, 'run' | 'status' | 'partition'>
   ) {
     super()
-    // 重启后不自动开跑，未完成的任务一律改为暂停，由用户点“全部继续”
+    // 重启后不自动开跑。等待验证的任务留在原处，其余中断的任务由用户继续。
     this.tasks = readJsonArray<TaskInfo>(stateFile)
       // 缺了 id、item 的条目没法恢复，跳过
       .filter((t) => t?.id && t.item)
@@ -121,7 +121,7 @@ export class DownloadManager extends EventEmitter {
           speed: 0,
           retryAt: undefined,
           processing: undefined,
-          status: RUNNING.has(t.status) || t.status === 'queued' || (this.waitsForNothing(t) && t.status === 'waitingAuth')
+          status: RUNNING.has(t.status) || t.status === 'queued' || (t.status === 'waitingAuth' && t.waitReason !== 'verify' && this.waitsForNothing(t))
             ? 'paused' : t.status
         }
         // 手动去水印做到一半退出了：原视频没动过，删掉半成品
@@ -189,27 +189,41 @@ export class DownloadManager extends EventEmitter {
   }
 
   /** 某个平台的账号有变化（登录了、切换了账号）：这个平台等待中的任务换成当前账号重新排队 */
-  siteLoginChanged(site: OtherSite, account: string | undefined): void {
+  siteLoginChanged(site: VerificationSite, account: string | undefined): void {
     const field = ACCOUNT_FIELD[site]
     for (const task of this.tasks) {
-      if (siteOf(task) !== site || task.status !== 'waitingAuth') continue
+      if (siteOf(task) !== site || task.status !== 'waitingAuth' || task.waitReason === 'verify') continue
       this.patch(task, { status: 'queued', error: undefined, waitReason: undefined, ...(account ? { [field]: account } : {}) })
     }
     this.schedule()
   }
 
   /** 这个账号被删掉了：还没下完的任务改为不登录 */
-  siteAccountRemoved(site: OtherSite, account: string): void {
+  siteAccountRemoved(site: VerificationSite, account: string): void {
+    if (site === 'youtube' && this.youtubeGuestSession?.account === account) this.youtubeGuestSession = undefined
     const field = ACCOUNT_FIELD[site]
-    for (const task of this.tasks) if (task[field] === account && task.status !== 'done') this.patch(task, { [field]: undefined })
+    for (const task of this.tasks) {
+      if (task[field] !== account || task.status === 'done') continue
+      this.patch(task, task.waitReason === 'verify'
+        ? { [field]: undefined, status: 'paused', waitReason: undefined, error: undefined }
+        : { [field]: undefined })
+    }
   }
 
   /** 这个账号过了安全验证：因为要验证而等待的任务接着排队 */
-  siteVerified(site: OtherSite, account: string | null): void {
+  siteVerified(site: VerificationSite, account: string | null, nextAccount: string | null = account): void {
+    if (site === 'youtube' && account === null && nextAccount !== null) this.youtubeGuestSession = { account: nextAccount }
     const field = ACCOUNT_FIELD[site]
     for (const task of this.tasks) {
-      if (siteOf(task) !== site || task.status !== 'waitingAuth' || task.waitReason !== 'verify') continue
-      if ((task[field] ?? null) === account) this.patch(task, { status: 'queued', error: undefined, waitReason: undefined })
+      if (siteOf(task) !== site || task.waitReason !== 'verify') continue
+      if ((task[field] ?? null) === account) {
+        this.patch(task, {
+          status: task.status === 'waitingAuth' ? 'queued' : task.status,
+          error: undefined,
+          waitReason: undefined,
+          [field]: nextAccount ?? undefined
+        })
+      }
     }
     this.schedule()
   }
@@ -325,6 +339,10 @@ export class DownloadManager extends EventEmitter {
   resume(id: string): void {
     const t = this.find(id)
     if (!t || t.status === 'done' || RUNNING.has(t.status)) return
+    if (t.waitReason === 'verify') {
+      this.patch(t, { status: 'waitingAuth' })
+      return
+    }
     this.clearRetry(t)
     this.patch(t, { status: 'queued', error: undefined, retries: 0 })
     this.schedule()
@@ -334,7 +352,7 @@ export class DownloadManager extends EventEmitter {
     for (const t of this.tasks) {
       if (ids.includes(t.id) && (t.status === 'paused' || t.status === 'error')) {
         this.clearRetry(t)
-        this.patch(t, { status: 'queued', error: undefined, retries: 0 })
+        this.patch(t, t.waitReason === 'verify' ? { status: 'waitingAuth' } : { status: 'queued', error: undefined, retries: 0 })
       }
     }
     this.schedule()
@@ -347,7 +365,7 @@ export class DownloadManager extends EventEmitter {
   /** 删除已下载的分片，从头开始（坏分片导致合并必然失败时用） */
   redownload(id: string): void {
     const t = this.find(id)
-    if (!t || t.status === 'unsupported' || t.processing?.manual) return
+    if (!t || t.status === 'unsupported' || t.processing?.manual || t.waitReason === 'verify') return
     this.clearRetry(t)
     const ac = this.running.get(id)
     if (ac) {
@@ -434,7 +452,7 @@ export class DownloadManager extends EventEmitter {
 
   unblockAuth(): void {
     this.authBlocked = false
-    for (const t of this.tasks) if (t.status === 'waitingAuth') this.patch(t, { status: 'queued' })
+    for (const t of this.tasks) if (t.status === 'waitingAuth' && t.waitReason !== 'verify') this.patch(t, { status: 'queued' })
     this.schedule()
   }
 
@@ -680,6 +698,8 @@ export class DownloadManager extends EventEmitter {
 
   private async run(t: TaskInfo): Promise<void> {
     const ac = new AbortController()
+    const isYoutubeGuest = siteOf(t) === 'youtube' && t.ytAccount === undefined
+    const guestSession = this.youtubeGuestSession
     this.running.set(t.id, ac)
     this.emitActive()
     const tmp = join(this.tmpRoot, t.id)
@@ -828,8 +848,12 @@ export class DownloadManager extends EventEmitter {
           && this.accounts.partition(mid) !== partition && this.accounts.status(mid) === 'ready'
         this.patch(t, { status: refreshed ? 'queued' : 'waitingAuth', speed: 0 })
       } else if (e instanceof NeedsUserError) {
-        // 只影响这个任务：登录或完成验证后由对应平台重新排队
-        this.patch(t, { status: 'waitingAuth', waitReason: e.reason, error: message, speed: 0 })
+        const verified = this.youtubeGuestSession
+        if (e.reason === 'verify' && isYoutubeGuest && verified && verified !== guestSession) {
+          this.patch(t, { status: 'queued', ytAccount: verified.account, speed: 0 })
+        } else {
+          this.patch(t, { status: 'waitingAuth', waitReason: e.reason, error: message, speed: 0 })
+        }
       } else if (e instanceof UnsupportedError) {
         this.batch.failed++
         this.patch(t, { status: 'unsupported', error: message, speed: 0 })

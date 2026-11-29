@@ -823,6 +823,11 @@ it('打开浏览器文件夹选择器时传递主窗口，并返回重新检测�
   expect(h.chooseBrowserFolder).toHaveBeenCalledWith('chrome::', win)
 })
 
+it.each([['youtube', 'SAPISID'], ['douyin', 'sessionid']])('授权浏览器目录后只检测 %s 的登录', async (site, key) => {
+  await data('auth:chooseBrowserFolder', 'chrome::', site)
+  expect(h.chooseBrowserFolder).toHaveBeenCalledWith('chrome::', WIN, expect.objectContaining({ key }))
+})
+
 describe('直接转发的频道', () => {
   const FORWARDS: { channel: string; args: unknown[]; fn: Mock; called?: unknown[] }[] = [
     { channel: 'auth:login', args: [], fn: h.openLoginWindow },

@@ -9,8 +9,7 @@ export default {
     'Impossible de télécharger le composant YouTube : {reason}. Vérifiez votre connexion réseau, ou configurez un proxy dans Réglages → Réseau et avancé',
   engineBroken: 'Le composant YouTube ne peut pas s’exécuter : {reason}',
   engineBlocked: 'Le composant YouTube a été bloqué par un logiciel de sécurité. Ajoutez {path} aux exceptions de votre antivirus, puis réessayez',
-  errBot:
-    'YouTube demande de confirmer que vous n’êtes pas un robot ({reason}). Une nouvelle tentative aura lieu automatiquement ; importer votre connexion YouTube dans les comptes règle généralement le problème',
+  errRateLimit: 'YouTube limite le nombre de requêtes ({reason}). Réessayez dans un moment.',
   errAge: 'Cette vidéo est soumise à une limite d’âge : connectez-vous à YouTube pour la télécharger ({reason})',
   errMembers: 'Cette vidéo est réservée aux membres de la chaîne : connectez-vous avec un compte YouTube disposant d’une souscription à cette chaîne ({reason})',
   errLogin: 'Connectez-vous à YouTube pour télécharger ce contenu ({reason})',

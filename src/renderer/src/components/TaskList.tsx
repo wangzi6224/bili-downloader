@@ -37,7 +37,7 @@ import { modelPct, modelText, WATERMARK_MODES, watermarkModeHint } from '../aiRe
 import { fmtSpeed, thumb } from '../format'
 import { useT } from '../i18n'
 import { WatermarkOff } from '../icons'
-import { api, sysText, updateSettings, useSite, useStore, verifyDouyin } from '../store'
+import { api, sysText, updateSettings, useSite, useStore } from '../store'
 import { tasksOfSite } from '../ytView'
 import { ACTIVE, buildEntries } from '../taskOrder'
 import {
@@ -137,6 +137,8 @@ function TaskRow({ t: task, now, nested = false }: { t: TaskInfo; now: number; n
   const manual = Boolean(task.processing?.manual)
   // 等用户完成平台的安全验证，和等登录分开显示
   const verifying = task.status === 'waitingAuth' && task.waitReason === 'verify'
+  const request = useStore((state) => verifying && state.verification.find((entry) =>
+    entry.site === siteOf(task) && entry.account === ((entry.site === 'youtube' ? task.ytAccount : task.dyAccount) ?? null)))
   const s = retrying
     ? { label: 'tasks.statusRetrying' as Key, color: 'text-amber-600 dark:text-amber-400', icon: Timer, spin: false }
     : manual
@@ -154,7 +156,7 @@ function TaskRow({ t: task, now, nested = false }: { t: TaskInfo; now: number; n
   } else if (active || task.status === 'queued') {
     primary = <IconButton icon={Pause} label={t('tasks.pause')} onClick={() => api.download.pause(task.id)} />
   } else if (verifying) {
-    primary = <IconButton icon={ShieldAlert} label={t('dyUi.verifyButton')} onClick={() => void verifyDouyin(task.dyAccount ?? null)} />
+    primary = <IconButton icon={ShieldAlert} label={t('dyUi.verifyButton')} disabled={!request} onClick={() => request && void api.verification.reopen(request.id)} />
   } else if (task.status === 'paused' || task.status === 'waitingAuth') {
     primary = <IconButton icon={Play} label={t('tasks.resume')} onClick={() => api.download.resume(task.id)} />
   } else if (task.status === 'error') {

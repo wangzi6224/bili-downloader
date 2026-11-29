@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 // 下载、合并、附加内容（封面、字幕、弹幕）相关的报错和提示
 export default {
+  verificationRequired: '{site} को सत्यापन चाहिए',
+  verificationCanceled: 'सत्यापन रद्द किया गया। विश्लेषण रुक गया है।',
+  verificationFinished: 'यह सत्यापन अनुरोध समाप्त हो गया है।',
+  verificationRepeated: 'प्लैटफ़ॉर्म अब भी सत्यापन मांग रहा है। तैयार होने पर फिर कोशिश करें।',
+  verificationYoutube: 'ब्राउज़र में YouTube पर सत्यापन पूरा करें या साइन इन करें, फिर यहां लौटें।',
+  verificationBrowser: 'सत्यापन के लिए इस्तेमाल किए गए ब्राउज़र से सत्र इंपोर्ट करें।',
+  verificationContinue: 'सत्यापन हो गया, जारी रखें',
+  verificationLater: 'बाद में करें',
+  verificationWrongAccount: 'इन कामों से जुड़ा YouTube खाता ({account}) इस्तेमाल करें।',
+  verificationCancelParsing: 'विश्लेषण रद्द करें',
   // errors.ts：文件系统错误
   diskFull: 'डिस्क में पर्याप्त जगह नहीं है',
   /** 拼在下面几条报错后面，指出出错的路径 */

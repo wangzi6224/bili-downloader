@@ -6,7 +6,7 @@ export default {
   engineUnreachable: 'Could not download the YouTube component: {reason}. Check your network, or set a proxy in Settings → Network & advanced',
   engineBroken: 'The YouTube component cannot run: {reason}',
   engineBlocked: 'The YouTube component was blocked by security software. Add {path} to your antivirus allow list and try again',
-  errBot: 'YouTube asked to confirm you are not a bot ({reason}). It will retry automatically; importing your YouTube login in Accounts usually fixes it',
+  errRateLimit: 'YouTube is rate-limiting requests ({reason}). Try again in a while.',
   errAge: 'This video is age-restricted. Sign in to YouTube to download it ({reason})',
   errMembers: 'This video is for channel members only. Sign in with a YouTube account that has joined ({reason})',
   errLogin: 'Sign in to YouTube to download this ({reason})',

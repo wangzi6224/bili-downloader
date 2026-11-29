@@ -88,11 +88,14 @@ export class DouyinApi {
   }
 
   /** 用户在亮出的窗口里完成验证；成功后账号恢复正常 */
-  async verify(account: string | null, signal?: AbortSignal): Promise<void> {
-    const probe = this.gate.probe(account) ?? { endpoint: 'self' as const }
+  async verify(account: string | null, signal?: AbortSignal, fallback?: DyRequest): Promise<void> {
+    const probe = this.gate.probe(account) ?? fallback ?? { endpoint: 'self' as const }
     const res = await this.transport.verify(account, probe, signal)
     const out = classify(res)
-    if (out.type === 'verify') throw new DyVerifyError(probe)
+    if (out.type === 'verify' || out.type === 'rejected') {
+      this.gate.requireVerify(account, probe)
+      throw new DyVerifyError(probe)
+    }
     if (out.type === 'cooldown') throw new DyCooldownError(this.gate.cool(account))
     // 请求能返回就说明验证框过去了（匿名查自己资料返回“未登录”也算）
     this.gate.reset(account)

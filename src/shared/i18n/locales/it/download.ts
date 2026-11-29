@@ -1,6 +1,16 @@
 import type { Messages } from '../types'
 
 export default {
+  verificationRequired: '{site} richiede una verifica',
+  verificationCanceled: 'Verifica annullata. Analisi interrotta.',
+  verificationFinished: 'Questa richiesta di verifica è terminata.',
+  verificationRepeated: 'La piattaforma richiede ancora la verifica. Riprova quando vuoi.',
+  verificationYoutube: 'Completa la verifica o accedi a YouTube nel browser, quindi torna qui.',
+  verificationBrowser: 'Importa la sessione dal browser usato per la verifica.',
+  verificationContinue: 'Verifica completata, continua',
+  verificationLater: 'Più tardi',
+  verificationWrongAccount: 'Usa l’account YouTube collegato a queste attività ({account}).',
+  verificationCancelParsing: 'Annulla analisi',
   // errors.ts: errori del file system
   diskFull: 'Spazio su disco insufficiente',
   /** Aggiunto in coda agli errori seguenti per indicare il percorso */

@@ -14,6 +14,7 @@ import type {
   TaskInfo,
   Site,
   UpdateState,
+  VerificationRequest,
   YtAccountsSnapshot,
   YtEngineStatus
 } from '@shared/types'
@@ -40,6 +41,7 @@ interface State {
   /** 实际生效的界面语言，null 表示还没拿到 */
   lang: Lang | null
   tasks: TaskInfo[]
+  verification: VerificationRequest[]
   parse: ParseResult | null
   source: SourceRef | null
   sourceAccountMid?: number
@@ -87,6 +89,7 @@ export const useStore = create<State>((set) => ({
   settings: null,
   lang: null,
   tasks: [],
+  verification: [],
   parse: null,
   source: null,
   sourceAccountMid: undefined,

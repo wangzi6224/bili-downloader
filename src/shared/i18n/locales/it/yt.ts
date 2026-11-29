@@ -8,8 +8,7 @@ export default {
   engineUnreachable: 'Impossibile scaricare il componente YouTube: {reason}. Controlla la rete oppure configura un proxy in Impostazioni → Rete e avanzate',
   engineBroken: 'Il componente YouTube non può essere eseguito: {reason}',
   engineBlocked: 'Il componente YouTube è stato bloccato da un software di sicurezza. Aggiungi {path} alle eccezioni dell’antivirus e riprova',
-  errBot:
-    'YouTube chiede di confermare che non sei un bot ({reason}). Verrà ritentato automaticamente; di solito si risolve importando l’accesso a YouTube negli account',
+  errRateLimit: 'YouTube sta limitando le richieste ({reason}). Riprova tra poco.',
   errAge: 'Questo video ha limiti di età: accedi a YouTube per scaricarlo ({reason})',
   errMembers: 'Questo video è riservato agli abbonati al canale: accedi con un account YouTube con un abbonamento attivo a questo canale ({reason})',
   errLogin: 'Accedi a YouTube per scaricarlo ({reason})',

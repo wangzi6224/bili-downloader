@@ -13,6 +13,7 @@ export function DyStatusBanner() {
   const t = useT()
   const status = useStore((s) => s.dyStatus)
   const verifying = useStore((s) => s.dyVerifying)
+  const verification = useStore((s) => s.verification)
   const set = useStore((s) => s.set)
   const [now, setNow] = useState(Date.now())
   const notice = dyNotice(status, now)
@@ -23,7 +24,7 @@ export function DyStatusBanner() {
     const timer = setInterval(() => setNow(Date.now()), 15_000)
     return () => clearInterval(timer)
   }, [counting, status])
-  if (!notice) return null
+  if (!notice || (notice.type === 'verify' && verification.some((request) => request.site === 'douyin' && request.account === notice.account))) return null
   return (
     <Banner
       icon={notice.type === 'cooling' ? Clock : ShieldAlert}

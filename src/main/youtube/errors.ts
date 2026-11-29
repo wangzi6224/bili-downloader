@@ -6,7 +6,14 @@ import { DiskError, DownloadError, NeedsUserError } from '../download/errors'
 /** 要登录 YouTube 才能下（年龄限制、会员专享、私享、个人列表）：任务改为等待登录，只影响它自己 */
 export class YtLoginRequiredError extends NeedsUserError {}
 
-/** YouTube 的机器人验证、429：过一会儿再试，导入 cookie 后通常就好了 */
+/** YouTube 明确要求用户完成验证 */
+export class YtVerifyError extends NeedsUserError {
+  constructor() {
+    super(t('download.verificationRequired', { site: 'YouTube' }), 'verify')
+  }
+}
+
+/** YouTube 限流：过一会儿再试 */
 export class YtRateLimitError extends DownloadError {}
 
 /** 签名 / n 参数挑战解不开、提取失败：多半是 yt-dlp 太旧，检查更新后再试 */
@@ -21,7 +28,8 @@ export function lastError(stderr: string): string | undefined {
 
 const RULES: [RegExp, (reason: string) => Error][] = [
   // 机器人验证的提示里也带 “--cookies”，要排在登录前面
-  [/confirm you(?:'|’)?re not a bot|confirm you are not a bot|HTTP Error 429|Too Many Requests|rate.?limit/i, (r) => new YtRateLimitError(t('yt.errBot', { reason: r }))],
+  [/confirm (?:that )?you(?:['’]re| are) not a bot/i, () => new YtVerifyError()],
+  [/HTTP Error 429|Too Many Requests|rate.?limit/i, (r) => new YtRateLimitError(t('yt.errRateLimit', { reason: r }))],
   [/confirm your age|age.?restricted|inappropriate for some users/i, (r) => new YtLoginRequiredError(t('yt.errAge', { reason: r }))],
   [/members.?only|join this channel|available to this channel's members/i, (r) => new YtLoginRequiredError(t('yt.errMembers', { reason: r }))],
   [/private video|video is private|playlist does not exist|The playlist is private|need to log in|requires? (?:a )?(?:login|authentication)|Sign in to|--cookies/i, (r) => new YtLoginRequiredError(t('yt.errLogin', { reason: r }))],

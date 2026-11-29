@@ -1,6 +1,7 @@
 import { t as tr } from '@shared/i18n'
 import { parseInput, RANK_SLUGS, type Target } from '@shared/parseUrl'
 import type { MediaGroup, ParseResult } from '@shared/types'
+import { VerificationCanceledError } from '../download/errors'
 import { parseAudio, parseAudioMenu } from './audio'
 import { parseCheese } from './cheese'
 import { BASE_HEADERS } from './http'
@@ -78,6 +79,7 @@ export async function resolveBatch(
       defaultSelected.push(...(r.defaultSelected.length ? r.defaultSelected : items.map((it) => it.key)))
       onProgress?.(i + 1, inputs.length, r.title)
     } catch (e) {
+      if (e instanceof VerificationCanceledError) throw e
       failures.push({ input, error: e instanceof Error ? e.message : String(e) })
       onProgress?.(i + 1, inputs.length)
     }

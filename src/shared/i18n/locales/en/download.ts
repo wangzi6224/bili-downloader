@@ -2,6 +2,16 @@
 import type { Messages } from '../types'
 
 export default {
+  verificationRequired: '{site} requires verification',
+  verificationCanceled: 'Verification canceled. Parsing was stopped.',
+  verificationFinished: 'This verification request is no longer pending.',
+  verificationRepeated: 'The platform is still asking for verification. Try again when you are ready.',
+  verificationYoutube: 'Complete the check or sign in on YouTube in your browser, then return here.',
+  verificationBrowser: 'Import the session from the browser you used for verification.',
+  verificationContinue: 'I verified, continue',
+  verificationLater: 'Do it later',
+  verificationWrongAccount: 'Use the YouTube account linked to these downloads ({account}).',
+  verificationCancelParsing: 'Cancel parsing',
   // errors.ts：文件系统错误
   diskFull: 'Not enough disk space',
   /** 拼在下面几条报错后面，指出出错的路径 */

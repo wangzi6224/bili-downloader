@@ -151,6 +151,42 @@ describe('YtAccounts', () => {
     })
   })
 
+  describe('verified browser session', () => {
+    it('rejects a different account with the same display name', async () => {
+      const f = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(json(who('小明', '@ming')))
+        .mockResolvedValueOnce(json(who('小明', '@different')))
+      const a = make(f)
+      const original = await a.add(LOGIN)
+      const other = [cookie('SAPISID', 'different')]
+      await expect(a.importVerified(other, original.id)).rejects.toThrow('@ming')
+      expect(a.current()).toBe(original.id)
+      const file = await a.cookieFile(original.id, join(dir, 'tmp'))
+      expect(readFileSync(file!.file, 'utf8')).toContain('sap')
+      await file!.done()
+    })
+
+    it('refreshes only the intended account and ignores stale yt-dlp writeback', async () => {
+      const f = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(json(who('小明', '@ming')))
+        .mockResolvedValueOnce(json(who('小红', '@red')))
+        .mockResolvedValueOnce(json(who('小明', '@ming')))
+      const a = make(f)
+      const original = await a.add(LOGIN)
+      const other = await a.add([cookie('SAPISID', 'red')])
+      const old = await a.cookieFile(original.id, join(dir, 'tmp'))
+      const login = vi.fn()
+      a.on('login', login)
+      await expect(a.importVerified([cookie('SAPISID', 'verified')], original.id)).resolves.toBe(original.id)
+      await old!.done()
+      const fresh = await a.cookieFile(original.id, join(dir, 'tmp'))
+      expect(parseNetscape(readFileSync(fresh!.file, 'utf8'))[0].value).toBe('verified')
+      expect(a.current()).toBe(other.id)
+      expect(login).not.toHaveBeenCalled()
+      await fresh!.done()
+    })
+  })
+
   describe('add', () => {
     it('没有 SAPISID（或值为空）时报错', async () => {
       const a = make()

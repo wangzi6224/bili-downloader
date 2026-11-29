@@ -10,6 +10,7 @@ import type { DownloadManager } from '../download/manager'
 import { recordParse } from '../history'
 import { handle } from '../ipc'
 import { chromiumProxy } from '../net/network'
+import type { Verification } from '../verification'
 import { send, getMainWindow } from '../windows'
 import { DyAccounts } from './accounts'
 import { DouyinApi } from './api'
@@ -37,6 +38,7 @@ export function setupDouyin(o: {
   userData: string
   settings: () => Settings
   manager: DownloadManager
+  verification?: Verification
   enqueue: (req: EnqueueRequest, beforeQueue?: () => void) => Promise<string | undefined>
   /** 点通知时打开主窗口 */
   showWindow: () => void
@@ -72,6 +74,7 @@ export function setupDouyin(o: {
     readBrowser: (profile) => readBrowserCookies(profile, DY_SITE),
     record: recordParse,
     onStatus: (status) => send('dy:statusChanged', status),
+    onVerified: o.verification && ((account) => o.verification!.complete('douyin', account)),
     onNeedsUser: () => {
       // 主窗口在前台时界面上已经有横幅
       if (!o.settings().notify || getMainWindow()?.isFocused() || !Notification.isSupported()) return
@@ -81,8 +84,9 @@ export function setupDouyin(o: {
     }
   })
   accounts.on('changed', (snapshot) => send('dy:accountsChanged', snapshot))
+  accounts.on('removed', (account: string) => o.verification?.cancelScope('douyin', account))
 
-  registerDouyinIpc({ controller, accounts, service, enqueue: o.enqueue })
+  registerDouyinIpc({ controller, accounts, service, enqueue: o.enqueue, verification: o.verification })
 
   return { accounts, service, api, gate, controller, stop: () => transport.dispose() }
 }
@@ -92,16 +96,31 @@ export interface DouyinIpcDeps {
   accounts: Pick<DyAccounts, 'snapshot' | 'select' | 'remove' | 'current'>
   service: Pick<DouyinService, 'loadPage' | 'streamInfo' | 'lists'>
   enqueue: (req: EnqueueRequest) => Promise<string | undefined>
+  verification?: Verification
 }
 
 /** 界面用的 dy:* 通道 */
-export function registerDouyinIpc({ controller, accounts, service, enqueue }: DouyinIpcDeps): void {
-  handle('dy:parse', (input: string) => controller.parseAndRecord(input))
-  handle('dy:parseMore', (source: DySource, page: number) => service.loadPage(source, page))
-  handle('dy:parseBatch', (inputs: string[]) =>
-    resolveBatch(inputs, (done, total, title) => send('parse:progress', { done, total, title, site: 'douyin' }), (input) => controller.parseAndRecord(input)))
-  handle('dy:streamInfo', (item: MediaItem) => service.streamInfo(item))
-  handle('dy:enqueue', (req: EnqueueRequest) => enqueue({ ...req, dyAccount: accounts.current() }))
+export function registerDouyinIpc({ controller, accounts, service, enqueue, verification }: DouyinIpcDeps): void {
+  const accountOf = (account?: string | null): string | null => account === undefined ? accounts.current() ?? null : account
+  handle('dy:parse', (input: string) => verification
+    ? verification.run('douyin', accountOf(), undefined, async (account) => ({ ...await controller.parseAndRecord(input, { account }), dyAccount: account }))
+    : controller.parseAndRecord(input))
+  handle('dy:parseMore', (source: DySource, page: number) => verification
+    ? verification.run('douyin', accountOf(source.account), undefined, (account) => service.loadPage({ ...source, account }, page))
+    : service.loadPage(source, page))
+  handle('dy:parseBatch', (inputs: string[]) => {
+    const progress = (done: number, total: number, title?: string): void => send('parse:progress', { done, total, title, site: 'douyin' })
+    if (!verification) return resolveBatch(inputs, progress, (input) => controller.parseAndRecord(input))
+    const account = accountOf()
+    return verification.operation('douyin', account, async (run) => {
+      const result = await resolveBatch(inputs, progress, (input) => run(undefined, (next) => controller.parseAndRecord(input, { account: next })))
+      return { ...result, dyAccount: account }
+    })
+  })
+  handle('dy:streamInfo', (item: MediaItem, account?: string | null) => verification
+    ? verification.run('douyin', accountOf(account), undefined, (next) => service.streamInfo(item, { account: next }))
+    : service.streamInfo(item))
+  handle('dy:enqueue', (req: EnqueueRequest, account?: string | null) => enqueue({ ...req, dyAccount: accountOf(account) ?? undefined }))
   handle('dy:accounts', () => accounts.snapshot())
   handle('dy:login', () => controller.login())
   handle('dy:listBrowsers', (browserKey?: string) => controller.listBrowsers(browserKey))
