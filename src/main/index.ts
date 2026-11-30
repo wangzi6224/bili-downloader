@@ -20,6 +20,7 @@ import { parseAndRecord, registerIpc, restoreSimulatedExpiry, simulateExpiry } f
 import { initLogger, logDir } from './logger'
 import { invalid, stopsBatch } from './mcp/format'
 import { LoginFlow } from './mcp/loginFlow'
+import { platformMenu } from './menu'
 import { McpServer } from './mcp/server'
 import { McpTools } from './mcp/tools'
 import { applyNetwork, ytProxy } from './net/network'
@@ -34,7 +35,7 @@ import { aiModel } from './watermark/ai'
 import { inspectWatermark, requireVideoTask } from './watermark/manual'
 import { initOrphans } from './watermark/orphans'
 import { estimateTime, initSpeed, speedRatio } from './watermark/speed'
-import { closeDecision, quitWhenAllClosed, restoreBounds, type Bounds } from './windowState'
+import { handleCloseRequest, quitWhenAllClosed, restoreBounds, type Bounds } from './windowState'
 import { getMainWindow, hideMainWindow, send, setMainWindow, showDialog } from './windows'
 import { applyLanguage } from './i18n'
 import { bridgeEntry, installBridge } from './agents/entry'
@@ -118,12 +119,15 @@ function createWindow(): BrowserWindow {
   win.once('ready-to-show', () => win.show())
   win.on('close', (e) => {
     if (!win.isFullScreen() && !win.isMinimized()) writeJson(windowStateFile(), win.getNormalBounds())
-    const decision = closeDecision({ quitting, crashed: win.webContents.isCrashed(), action: getSettings().closeAction })
-    if (decision === 'allow') return
-    e.preventDefault()
-    if (decision === 'quit') app.quit()
-    else if (decision === 'hide') hideMainWindow()
-    else send('app:closeRequested')
+    handleCloseRequest({
+      quitting,
+      crashed: win.webContents.isCrashed(),
+      action: getSettings().closeAction,
+      preventDefault: () => e.preventDefault(),
+      quit: () => app.quit(),
+      hide: hideMainWindow,
+      ask: () => send('app:closeRequested')
+    })
   })
   mainClosed = false
   win.on('closed', () => {
@@ -177,41 +181,9 @@ function showMainWindow(): void {
   win.focus()
 }
 
-/** Windows 和 Linux 菜单标签不会按系统语言翻译，按界面语言自己写；macOS 用系统原生菜单 */
-const desktopMenu = (): Electron.MenuItemConstructorOptions[] => [
-  // Electron 在 Windows 上不给 quit 绑快捷键，设置页里写着 Ctrl+Q
-  { label: t('menu.file'), submenu: [{ label: t('menu.quit'), role: 'quit', accelerator: 'CmdOrCtrl+Q' }] },
-  {
-    label: t('menu.edit'),
-    submenu: [
-      { label: t('menu.undo'), role: 'undo' },
-      { label: t('menu.redo'), role: 'redo' },
-      { type: 'separator' },
-      { label: t('menu.cut'), role: 'cut' },
-      { label: t('menu.copy'), role: 'copy' },
-      { label: t('menu.paste'), role: 'paste' },
-      { label: t('menu.selectAll'), role: 'selectAll' }
-    ]
-  },
-  {
-    label: t('menu.view'),
-    submenu: [
-      { label: t('menu.reload'), role: 'reload' },
-      { label: t('menu.forceReload'), role: 'forceReload' },
-      { label: t('menu.devTools'), role: 'toggleDevTools' },
-      { type: 'separator' },
-      { label: t('menu.actualSize'), role: 'resetZoom' },
-      { label: t('menu.zoomIn'), role: 'zoomIn' },
-      { label: t('menu.zoomOut'), role: 'zoomOut' },
-      { type: 'separator' },
-      { label: t('menu.fullscreen'), role: 'togglefullscreen' }
-    ]
-  }
-]
-
 function buildMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [
-    ...(isMac ? ([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }] as const) : desktopMenu()),
+    ...platformMenu(isMac),
     {
       role: 'help',
       // macOS 按系统语言自动翻译

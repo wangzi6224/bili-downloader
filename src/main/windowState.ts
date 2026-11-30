@@ -22,6 +22,24 @@ export function closeDecision(o: { quitting: boolean; crashed: boolean; action: 
   return 'ask'
 }
 
+/** 退出要等本次 close 事件处理完，避免 app.quit() 重入导致窗口关掉但进程留在后台。 */
+export function handleCloseRequest(o: {
+  quitting: boolean
+  crashed: boolean
+  action: CloseAction
+  preventDefault: () => void
+  quit: () => void
+  hide: () => void
+  ask: () => void
+}): void {
+  const decision = closeDecision(o)
+  if (decision === 'allow') return
+  o.preventDefault()
+  if (decision === 'quit') setImmediate(o.quit)
+  else if (decision === 'hide') o.hide()
+  else o.ask()
+}
+
 /**
  * 所有窗口都关了要不要退出。只有主窗口被关掉才退出：抖音的隐藏网页、登录窗口自己关掉时
  * （后台启动时没有主窗口）应用要继续在托盘里运行
