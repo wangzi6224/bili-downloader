@@ -7,7 +7,7 @@ export default {
   engineUnreachable: 'YouTube 구성 요소를 다운로드하지 못했습니다: {reason}. 네트워크를 확인하거나 ‘설정 → 네트워크 및 고급’에서 프록시를 설정하세요',
   engineBroken: 'YouTube 구성 요소를 실행할 수 없습니다: {reason}',
   engineBlocked: 'YouTube 구성 요소가 보안 소프트웨어에 의해 차단되었습니다. {path}을(를) 백신 프로그램의 허용 목록에 추가한 뒤 다시 시도하세요',
-  errBot: 'YouTube가 로봇이 아닌지 확인을 요구했습니다({reason}). 잠시 후 자동으로 다시 시도하며, 계정에서 YouTube 로그인을 가져오면 대부분 해결됩니다',
+  errRateLimit: 'YouTube 요청 한도에 도달했습니다({reason}). 잠시 후 다시 시도하세요.',
   errAge: '연령 제한이 있는 영상이라 다운로드하려면 YouTube에 로그인해야 합니다({reason})',
   errMembers: '회원 전용 영상입니다. 해당 채널의 멤버십에 가입한 YouTube 계정으로 로그인하세요({reason})',
   errLogin: '다운로드하려면 YouTube에 로그인해야 합니다({reason})',

@@ -11,7 +11,8 @@ import type { DownloadManager } from '../download/manager'
 import { ffmpegPath } from '../download/mux'
 import { recordParse } from '../history'
 import { handle } from '../ipc'
-import { ytProxy } from '../net/network'
+import { fetchYoutubeAccount, ytProxy } from '../net/network'
+import type { Verification, VerificationOperation } from '../verification'
 import { send } from '../windows'
 import { YtAccounts, type Vault } from './accounts'
 import { parseYtCookieText, YT_SITE } from './cookies'
@@ -40,14 +41,18 @@ export function setupYoutube(o: {
   userData: string
   settings: () => Settings
   manager: DownloadManager
-  enqueue: (req: EnqueueRequest, beforeQueue?: () => void) => Promise<string | undefined>
+  verification?: Verification
+  enqueue: (req: EnqueueRequest, beforeQueue?: () => void, verification?: VerificationOperation) => Promise<string | undefined>
 }): YoutubeSetup {
   const cookieTmp = join(o.userData, 'tmp', 'yt-cookies')
   // 上次崩溃时没删掉的临时 cookie 文件：里面是登录凭据，不能留着
   rmSync(cookieTmp, { recursive: true, force: true })
 
   const engine = new YtEngine(join(o.userData, 'engines', 'yt-dlp'))
-  const accounts = new YtAccounts(join(o.userData, 'youtube'), { vault: systemVault() })
+  const accounts = new YtAccounts(join(o.userData, 'youtube'), {
+    vault: systemVault(),
+    fetch: async (url, init) => fetchYoutubeAccount(url, init, await ytProxy(o.settings()).catch(() => ''))
+  })
   const service = new YoutubeService({
     useEngine: (fn) => engine.use(fn),
     env: async () => ({
@@ -66,10 +71,13 @@ export function setupYoutube(o: {
   engine.on('status', (s) => send('yt:engine:status', s))
   accounts.on('changed', (s) => send('yt:accountsChanged', s))
   accounts.on('login', (id: string | undefined) => o.manager.ytLoginChanged(id))
-  accounts.on('removed', (id: string) => o.manager.ytAccountRemoved(id))
+  accounts.on('removed', (id: string) => {
+    o.manager.ytAccountRemoved(id)
+    o.verification?.cancelScope('youtube', id)
+  })
 
-  const parseAndRecord = async (input: string): Promise<ParseResult> => {
-    const parsed = await service.parse(input)
+  const parseAndRecord = async (input: string, account?: string | null): Promise<ParseResult> => {
+    const parsed = await (account === undefined ? service.parse(input) : service.parse(input, { account }))
     if (!parsed) throw new Error(t('yt.notYoutubeLink'))
     const result = { ...parsed, input: input.trim() }
     recordParse({
@@ -83,7 +91,7 @@ export function setupYoutube(o: {
     return result
   }
 
-  registerYoutubeIpc({ engine, accounts, service, parseAndRecord, enqueue: o.enqueue })
+  registerYoutubeIpc({ engine, accounts, service, parseAndRecord, enqueue: o.enqueue, verification: o.verification })
 
   // 启动后过一会儿检查一次更新，之后每 6 小时看一次（距上次检查不到一天的会跳过）
   const check = (): void => {
@@ -108,12 +116,13 @@ export interface YoutubeIpcDeps {
   engine: Pick<YtEngine, 'status' | 'ensure' | 'checkUpdate' | 'cancel'>
   accounts: Pick<YtAccounts, 'snapshot' | 'add' | 'select' | 'remove' | 'check' | 'current'>
   service: Pick<YoutubeService, 'loadPage' | 'streamInfo'>
-  parseAndRecord: (input: string) => Promise<ParseResult>
-  enqueue: (req: EnqueueRequest) => Promise<string | undefined>
+  parseAndRecord: (input: string, account?: string | null) => Promise<ParseResult>
+  enqueue: (req: EnqueueRequest, beforeQueue?: () => void, verification?: VerificationOperation) => Promise<string | undefined>
+  verification?: Verification
 }
 
 /** 界面用的 yt:* 通道 */
-export function registerYoutubeIpc({ engine, accounts, service, parseAndRecord, enqueue }: YoutubeIpcDeps): void {
+export function registerYoutubeIpc({ engine, accounts, service, parseAndRecord, enqueue, verification }: YoutubeIpcDeps): void {
   handle('yt:engine:status', () => engine.status())
   handle('yt:engine:prepare', async () => {
     await engine.ensure()
@@ -121,12 +130,34 @@ export function registerYoutubeIpc({ engine, accounts, service, parseAndRecord, 
   })
   handle('yt:engine:check', () => engine.checkUpdate(true))
   handle('yt:engine:cancel', () => engine.cancel())
-  handle('yt:parse', (input: string) => parseAndRecord(input))
-  handle('yt:parseMore', (url: string, page: number) => service.loadPage(url, page))
-  handle('yt:parseBatch', (inputs: string[]) =>
-    resolveBatch(inputs, (done, total, title) => send('parse:progress', { done, total, title, site: 'youtube' }), parseAndRecord))
-  handle('yt:streamInfo', (item: MediaItem) => service.streamInfo(item))
-  handle('yt:enqueue', (req: EnqueueRequest) => enqueue({ ...req, ytAccount: accounts.current() }))
+  const accountOf = (account?: string | null): string | null => account === undefined ? accounts.current() ?? null : account
+  handle('yt:parse', (input: string) => verification
+    ? verification.run('youtube', accountOf(), input, async (account) => ({ ...await parseAndRecord(input, account), ytAccount: account }))
+    : parseAndRecord(input))
+  handle('yt:parseMore', (url: string, page: number, account?: string | null) => verification
+    ? verification.run('youtube', accountOf(account), url, async (next) => ({ ...await service.loadPage(url, page, { account: next }), ytAccount: next }))
+    : service.loadPage(url, page))
+  handle('yt:parseBatch', (inputs: string[]) => {
+    const progress = (done: number, total: number, title?: string): void => send('parse:progress', { done, total, title, site: 'youtube' })
+    if (!verification) return resolveBatch(inputs, progress, parseAndRecord)
+    return verification.operation('youtube', accountOf(), async (run, current) => {
+      const result = await resolveBatch(inputs, progress, (input) => run(input, (next) => parseAndRecord(input, next)))
+      return { ...result, ytAccount: current() }
+    })
+  })
+  handle('yt:streamInfo', (item: MediaItem, account?: string | null) => verification
+    ? verification.operation('youtube', accountOf(account), async (verifyRequest, current) => ({
+      ...await service.streamInfo(item, { account: current(), verifyRequest }), ytAccount: current()
+    }))
+    : service.streamInfo(item))
+  handle('yt:enqueue', async (req: EnqueueRequest, account?: string | null) => {
+    const initial = accountOf(account)
+    const request = { ...req, ytAccount: initial ?? undefined }
+    if (!verification) return { note: await enqueue(request), ytAccount: initial }
+    return verification.operation('youtube', initial, async (run, current) => ({
+      note: await enqueue(request, undefined, { run, account: current }), ytAccount: current()
+    }))
+  })
   handle('yt:accounts', () => accounts.snapshot())
   handle('yt:listBrowsers', (browserKey?: string) => listBrowserProfiles(browserKey, YT_SITE))
   handle('yt:importBrowser', async (id: string) => {

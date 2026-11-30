@@ -1,6 +1,16 @@
 import type { Messages } from '../types'
 
 export default {
+  verificationRequired: '{site}에서 인증이 필요합니다',
+  verificationCanceled: '인증을 취소하여 분석을 중단했습니다.',
+  verificationFinished: '이 인증 요청이 종료되었습니다.',
+  verificationRepeated: '플랫폼에서 여전히 인증을 요청합니다. 준비되면 다시 시도하세요.',
+  verificationYoutube: '브라우저에서 YouTube 인증 또는 로그인을 완료한 후 돌아오세요.',
+  verificationBrowser: '인증에 사용한 브라우저에서 세션을 가져오세요.',
+  verificationContinue: '인증 완료, 계속',
+  verificationLater: '나중에 하기',
+  verificationWrongAccount: '이 작업에 연결된 YouTube 계정({account})을 사용하세요.',
+  verificationCancelParsing: '분석 취소',
   diskFull: '디스크 공간이 부족합니다',
   atPath: ': {path}',
   noWritePermission: '쓰기 권한이 없습니다{where}',

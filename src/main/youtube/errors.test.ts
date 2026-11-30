@@ -22,17 +22,22 @@ describe('lastError', () => {
 })
 
 describe('classifyYtError', () => {
-  it('机器人验证排在登录前面：提示里带 --cookies 也归为风控', () => {
+  it('机器人验证优先于登录提示，带 --cookies 也需要手动验证', () => {
     const e = classifyYtError(err('Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.'), 1)
-    expect(e).toBeInstanceOf(YtRateLimitError)
-    expect(e).toBeInstanceOf(DownloadError)
-    expect(e.message).toContain('验证不是机器人')
-    expect(e.message).toContain('Sign in to confirm you’re not a bot')
+    expect(e).toMatchObject({ reason: 'verify' })
+    expect(e).not.toBeInstanceOf(DownloadError)
+    expect(e.message).toContain('YouTube')
   })
 
   it.each([
     "Sign in to confirm you're not a bot",
     'Please confirm you are not a bot',
+    'Confirm that you are not a bot'
+  ])('需要验证：%s', (msg) => {
+    expect(classifyYtError(err(msg), 1)).toMatchObject({ reason: 'verify' })
+  })
+
+  it.each([
     'HTTP Error 429: Too Many Requests',
     'rate-limited by YouTube'
   ])('风控：%s', (msg) => {

@@ -4,10 +4,13 @@ import type { BrowserProfile, YtAccount } from '@shared/types'
 import { useT } from '../i18n'
 import { api, useStore } from '../store'
 import { currentYtAccount } from '../ytView'
+import { BrowserAccessWarning } from './BrowserAccessWarning'
 import { Badge, Banner, Button, fieldCls, Group, IconButton, Modal, ModalFooter, ModalHeader, STROKE } from './ui'
 
 /** 导入 YouTube 登录：从浏览器读取，或手动粘贴 cookie（Google 不允许在应用内嵌的窗口里登录） */
-export function YtLoginDialog() {
+export function YtLoginDialog({ verification }: {
+  verification?: { id: string; close: () => void; cancelParsing?: () => void }
+} = {}) {
   const t = useT()
   const set = useStore((s) => s.set)
   const [profiles, setProfiles] = useState<BrowserProfile[] | null>(null)
@@ -29,7 +32,10 @@ export function YtLoginDialog() {
   }
   useEffect(detect, [])
 
-  const close = (): void => set({ ytLoginOpen: false })
+  const close = (): void => {
+    if (verification) verification.close()
+    else set({ ytLoginOpen: false })
+  }
   const run = async (key: string, fn: () => Promise<unknown>): Promise<void> => {
     setBusy(key)
     setError(null)
@@ -46,18 +52,25 @@ export function YtLoginDialog() {
   const withLogin = profiles?.filter((p) => p.hasBiliLogin && !p.appBoundLogin && !p.blocked) ?? []
   const sealed = profiles?.filter((p) => p.hasBiliLogin && p.appBoundLogin) ?? []
   const locked = profiles?.filter((p) => p.locked) ?? []
+  const blocked = profiles?.some((p) => p.blocked)
   const section = 'flex items-center gap-2 text-[13px] font-medium'
+  const closeControl = verification && busy !== null ? undefined : close
 
   return (
-    <Modal onClose={close} className="max-w-xl">
-      <ModalHeader icon={LogIn} title={t('ytUi.loginTitle')} subtitle={t('ytUi.loginSubtitle')} onClose={close} />
+    <Modal onClose={closeControl} className="max-w-xl">
+      <ModalHeader
+        icon={LogIn}
+        title={verification ? t('download.verificationContinue') : t('ytUi.loginTitle')}
+        subtitle={verification ? t('download.verificationBrowser') : t('ytUi.loginSubtitle')}
+        onClose={closeControl}
+      />
       <div className="flex max-h-[62vh] flex-col gap-5 overflow-y-auto px-6 pt-5">
         <section>
           <div className={section}>
             <Globe size={15} strokeWidth={STROKE} className="text-muted" />
             {t('login.fromBrowser')}
             <div className="flex-1" />
-            <IconButton icon={RefreshCw} label={t('login.redetect')} size="sm" onClick={detect} />
+            <IconButton icon={RefreshCw} label={t('login.redetect')} size="sm" disabled={busy === 'folder'} onClick={detect} />
           </div>
           <div className="mt-2 flex flex-col gap-1.5">
             {profiles === null && (
@@ -75,15 +88,18 @@ export function YtLoginDialog() {
                   </div>
                   <div className="truncate text-xs text-muted">{p.profile}</div>
                 </div>
-                <Button variant="primary" disabled={busy !== null} onClick={() => void run(p.id, () => api.yt.importBrowser(p.id))}>
+                <Button variant="primary" disabled={busy !== null} onClick={() => void run(p.id, () => verification
+                  ? api.verification.confirmYoutube(verification.id, { profile: p.id })
+                  : api.yt.importBrowser(p.id))}>
                   {busy === p.id && <Loader2 size={14} className="animate-spin" />}
                   {busy === p.id ? t('login.importing') : t('login.import')}
                 </Button>
               </div>
             ))}
             {sealed.length > 0 && <Banner tone="warn">{t('ytUi.appBound')}</Banner>}
+            <BrowserAccessWarning site="youtube" profiles={profiles} busy={busy} setBusy={setBusy} setProfiles={setProfiles} setError={setError} />
             {locked.length > 0 && <Banner tone="warn">{t('ytUi.browserLocked', { browser: locked[0].browser })}</Banner>}
-            {profiles !== null && !withLogin.length && !sealed.length && (
+            {profiles !== null && !withLogin.length && !sealed.length && !blocked && !locked.length && (
               <div className="text-xs leading-relaxed text-muted">{t('ytUi.noBrowserLogin')}</div>
             )}
           </div>
@@ -107,7 +123,9 @@ export function YtLoginDialog() {
               />
               <div className="text-xs leading-relaxed text-muted">{t('ytUi.pasteHint')}</div>
               <div>
-                <Button variant="primary" disabled={!cookieText.trim() || busy !== null} onClick={() => void run('paste', () => api.yt.importCookie(cookieText))}>
+                <Button variant="primary" disabled={!cookieText.trim() || busy !== null} onClick={() => void run('paste', () => verification
+                  ? api.verification.confirmYoutube(verification.id, { cookies: cookieText })
+                  : api.yt.importCookie(cookieText))}>
                   {busy === 'paste' && <Loader2 size={14} className="animate-spin" />}
                   {t('ytUi.pasteImport')}
                 </Button>
@@ -119,8 +137,9 @@ export function YtLoginDialog() {
       </div>
       <ModalFooter>
         <span className="flex-1 text-xs text-muted">{t('ytUi.privacyHint')}</span>
-        <Button variant="ghost" onClick={close}>
-          {t('input.cancel')}
+        {verification?.cancelParsing && <Button variant="ghost" disabled={busy !== null} onClick={verification.cancelParsing}>{t('download.verificationCancelParsing')}</Button>}
+        <Button variant="ghost" disabled={!closeControl} onClick={closeControl}>
+          {t(verification ? 'download.verificationLater' : 'input.cancel')}
         </Button>
       </ModalFooter>
     </Modal>

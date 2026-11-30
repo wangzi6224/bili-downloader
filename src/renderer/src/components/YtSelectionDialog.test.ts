@@ -11,6 +11,7 @@ const api = {
   history: { downloadedKeys: vi.fn(), onDownloadsChanged: vi.fn(() => () => {}) },
   settings: { set: vi.fn() },
   subs: { add: vi.fn() },
+  verification: { reopen: vi.fn() },
   yt: { streamInfo: vi.fn(), parseMore: vi.fn(), enqueue: vi.fn() }
 }
 Object.defineProperty(window, 'api', { value: api, configurable: true })
@@ -87,7 +88,7 @@ beforeEach(() => {
   useStore.setState(initial, true)
   api.history.downloadedKeys.mockResolvedValue([v2.key])
   api.yt.streamInfo.mockResolvedValue(info())
-  api.yt.enqueue.mockResolvedValue(undefined)
+  api.yt.enqueue.mockResolvedValue({ ytAccount: null })
   api.yt.parseMore.mockReset()
   m = mount()
 })
@@ -99,6 +100,15 @@ afterEach(() => {
 })
 
 describe('显示', () => {
+  it('保留选集中的已选内容并能重新打开暂缓的验证', async () => {
+    useStore.setState({ verification: [{ id: 'deferred', site: 'youtube', account: null, parsing: 1, downloads: 0, open: false, repeated: false }] })
+    await open(playlist({ ytAccount: null, defaultSelected: [v1.key] }))
+    expect(checkbox('第一集').checked).toBe(true)
+    await click(getButton(m.container, '去验证'))
+    expect(api.verification.reopen).toHaveBeenCalledWith('deferred')
+    expect(checkbox('第一集').checked).toBe(true)
+  })
+
   it('显示标题、作者、条目数、已下载过的数量和条目', async () => {
     await open()
     expect(text()).toContain('测试播放列表')
@@ -251,6 +261,15 @@ describe('画质', () => {
 })
 
 describe('下载', () => {
+  it('游客完成验证后用导入的账号加入队列', async () => {
+    api.yt.streamInfo.mockResolvedValue(info({ ytAccount: 'verified' }))
+    await open(playlist({ ytAccount: null }))
+    expect(api.yt.streamInfo).toHaveBeenCalledWith(v1, null)
+    await click(checkbox('第一集'))
+    await click(getButton(m.container, '下载 1 项'))
+    expect(api.yt.enqueue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ items: [v1] }), 'verified')
+  })
+
   it('用 YouTube 接口加入队列，选项带 yt 段，然后关闭', async () => {
     await open()
     await click(checkbox('第一集'))
@@ -268,7 +287,7 @@ describe('下载', () => {
   })
 
   it('改过的选项和画质一起提交；返回的提示写进 ytNotice', async () => {
-    api.yt.enqueue.mockResolvedValue('有 1 个播放列表展开失败')
+    api.yt.enqueue.mockResolvedValue({ note: '有 1 个播放列表展开失败', ytAccount: null })
     await open()
     await click(checkbox('第一集'))
     await click(radio('2160p'))
@@ -299,6 +318,20 @@ describe('下载', () => {
     await click(getButton(m.container, '下载 2 项'))
     expect(api.yt.enqueue).toHaveBeenCalledTimes(2)
     expect(api.yt.enqueue.mock.calls.map((c) => [c[0].title, c[0].items])).toEqual([['列表 A', [v1]], ['列表 B', [v4]]])
+  })
+
+  it('入队第一组时验证得到的账号继续用于下一组', async () => {
+    api.yt.enqueue.mockResolvedValueOnce({ ytAccount: 'verified' })
+    await open(playlist({
+      batch: true, ytAccount: null,
+      groups: [
+        { id: 'a', title: '列表 A', items: [v1], source: { title: '列表 A', kind: 'youtube', cover: '' } },
+        { id: 'b', title: '列表 B', items: [v4], source: { title: '列表 B', kind: 'youtube', cover: '' } }
+      ],
+      defaultSelected: [v1.key, v4.key]
+    }))
+    await click(getButton(m.container, '下载 2 项'))
+    expect(api.yt.enqueue.mock.calls.map((call) => call[1])).toEqual([null, 'verified'])
   })
 
   it('记住上次选择时把选项和画质存回 YouTube 设置', async () => {

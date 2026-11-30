@@ -25,6 +25,16 @@ export class NeedsUserError extends Error {
   }
 }
 
+export const needsVerification = (error: unknown): boolean =>
+  error instanceof NeedsUserError && error.reason === 'verify'
+
+export class VerificationCanceledError extends Error {
+  constructor() {
+    super(t('download.verificationCanceled'))
+    this.name = 'VerificationCanceledError'
+  }
+}
+
 /** 磁盘类错误：空间不足、无权限、目录不可用，重试没有意义 */
 export class DiskError extends Error {}
 

@@ -34,6 +34,23 @@ afterAll(async () => {
   setFetchProxy(undefined)
 })
 
+describe('fetchYoutubeAccount', () => {
+  it.each([['', 'Agent'], ['http://127.0.0.1:8080', 'ProxyAgent'], ['socks5h://127.0.0.1:1080', 'Socks5ProxyAgent']])(
+    '为 YouTube 账号请求使用独立代理 %s', async (proxy, agent) => {
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ ok: true }))
+      try {
+        const reply = await net.fetchYoutubeAccount('https://www.youtube.com/account', { method: 'POST' }, proxy)
+        const options = fetch.mock.calls[0][1] as RequestInit & { dispatcher: object }
+        expect(options.dispatcher.constructor.name).toBe(agent)
+        expect(options.method).toBe('POST')
+        await expect(reply.json()).resolves.toEqual({ ok: true })
+      } finally {
+        fetch.mockRestore()
+      }
+    }
+  )
+})
+
 describe('applyNetwork', () => {
   it('初始状态为直连', () => {
     expect(net.networkStatus()).toEqual({ text: '直连', error: false })

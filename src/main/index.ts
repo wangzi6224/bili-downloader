@@ -44,7 +44,9 @@ import { agentEnv, AGENTS } from './agents/registry'
 import { getLanguage, t } from '@shared/i18n'
 import { setupDouyin } from './douyin/setup'
 import { setupYoutube } from './youtube/setup'
-import { YT_SITE } from './youtube/cookies'
+import { parseYtCookieText, YT_SITE } from './youtube/cookies'
+import { Verification } from './verification'
+import { registerVerificationIpc } from './verificationIpc'
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
 const isMac = process.platform === 'darwin'
@@ -305,7 +307,22 @@ async function start(): Promise<void> {
     getSettings,
     accounts
   )
-  manager.on('update', (tasks) => send('dl:update', tasks))
+  const verification = new Verification({
+    tasks: () => manager.list(),
+    changed: (requests) => send('verification:changed', requests),
+    prompt: ({ site }) => {
+      // 抖音的账号状态已经通过原有入口发通知。
+      if (site === 'youtube' && !getMainWindow()?.isFocused()) {
+        notify(t('common.appName'), t('download.verificationRequired', { site: 'YouTube' }))
+      }
+    },
+    resume: (site, account, next) => manager.siteVerified(site, account, next)
+  })
+  verification.syncTasks(false)
+  manager.on('update', (tasks) => {
+    verification.syncTasks()
+    send('dl:update', tasks)
+  })
   onDownloadsChanged(() => send('history:downloadsChanged'))
   manager.on('done', (t: TaskInfo) =>
     recordDownload({ key: t.item.key, title: t.title, groupTitle: t.groupTitle, path: t.outputPath ?? '', at: Date.now(), accountMid: t.accountMid })
@@ -319,9 +336,28 @@ async function start(): Promise<void> {
   )
 
   const enqueue = makeEnqueue(manager)
-  const youtube = setupYoutube({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue })
-  const douyin = setupDouyin({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, showWindow: showMainWindow })
-  closeHiddenPages = douyin.stop
+  const youtube = setupYoutube({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, verification })
+  const douyin = setupDouyin({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, showWindow: showMainWindow, verification })
+  closeHiddenPages = () => {
+    verification.cancelAllParsing()
+    douyin.stop()
+  }
+  registerVerificationIpc({
+    verification,
+    openExternal: (url) => shell.openExternal(url),
+    importYoutube: async (source, account) => {
+      const cookies = 'profile' in source ? await readBrowserCookies(source.profile, YT_SITE) : parseYtCookieText(source.cookies)
+      const imported = await youtube.accounts.importVerified(cookies, account)
+      youtube.service.clearAccountInfo(imported)
+      return imported
+    },
+    verifyDouyin: (account) => {
+      const task = manager.list().find((item) => item.status === 'waitingAuth' && item.waitReason === 'verify'
+        && item.item.kind === 'douyin' && (item.dyAccount ?? null) === account && item.item.dyId)
+      const video = task?.item.dyId
+      return douyin.controller.verify(account, video ? { endpoint: 'detail', query: { aweme_id: video } } : undefined)
+    }
+  })
   const subs = new SubscriptionManager((request) => manager.enqueue(request).created.length, accounts)
   subs.on('update', (list) => send('subs:update', list))
   subs.on('found', ({ title, count }: { title: string; count: number }) =>
@@ -528,6 +564,7 @@ async function start(): Promise<void> {
     subs.stop()
     void mcp.stop()
     updater.stop()
+    verification.cancelAllParsing()
     youtube.stop()
     douyin.stop()
   })

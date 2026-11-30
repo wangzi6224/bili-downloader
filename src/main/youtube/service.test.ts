@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { t } from '@shared/i18n'
 import type { MediaItem } from '@shared/types'
-import { AbortError } from '../download/errors'
-import { YtEngineError, YtLoginRequiredError } from './errors'
+import { AbortError, VerificationCanceledError } from '../download/errors'
+import { Verification } from '../verification'
+import { YtEngineError, YtLoginRequiredError, YtVerifyError } from './errors'
 import type { YtFlatEntry, YtPlaylistInfo, YtVideoInfo } from './types'
 
 vi.mock('./run', async (o) => ({ ...(await o<typeof import('./run')>()), runYtdlp: vi.fn() }))
@@ -88,6 +89,20 @@ describe('exec', () => {
     expect(done).toHaveBeenCalledTimes(2)
   })
 
+  it('旧账号请求收到验证时，若同账号已验证则用新会话重试一次', async () => {
+    const { service, run, done, deps } = setup()
+    run.mockImplementationOnce(async () => {
+      service.clearAccountInfo('cur')
+      throw new YtVerifyError()
+    })
+    await expect(service.exec(['video'])).resolves.toMatchObject({ stderr: '' })
+    expect(deps.cookies).toHaveBeenCalledTimes(2)
+    expect(done).toHaveBeenCalledTimes(2)
+    run.mockRejectedValueOnce(new YtVerifyError())
+    await expect(service.exec(['video'])).rejects.toBeInstanceOf(YtVerifyError)
+    expect(run).toHaveBeenCalledTimes(3)
+  })
+
   it('没传 onEngineError 时组件问题照常抛出', async () => {
     const { service, run } = setup()
     run.mockRejectedValueOnce(new YtEngineError('signature'))
@@ -104,6 +119,22 @@ describe('exec', () => {
 
 describe('info', () => {
   const URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+
+  it('导入验证会话后只清掉这一账号的旧取流信息', async () => {
+    const { service, run } = setup()
+    const other = await service.info(URL, { account: 'other' })
+    await service.info(URL, { account: 'verified' })
+    service.clearAccountInfo('verified')
+    expect(await service.info(URL, { account: 'other' })).toBe(other)
+    await service.info(URL, { account: 'verified' })
+    expect(run).toHaveBeenCalledTimes(3)
+  })
+
+  it('交互式展开取消验证时终止操作', async () => {
+    const { service } = setup()
+    const verifyRequest = async () => { throw new VerificationCanceledError() }
+    await expect(service.expand([lazyList('PLtest')], { verifyRequest })).rejects.toBeInstanceOf(VerificationCanceledError)
+  })
 
   it('取输出的最后一行解析成 JSON', async () => {
     const { service, run } = setup()
@@ -301,6 +332,26 @@ describe('expand', () => {
     const { service } = setup({ respond: () => ({ id: 'PL1', playlist_count: 1, entries: [entry('aaaaaaaaaaa')] }) })
     const out = await service.expand([lazyList('PL1')])
     expect(out).toEqual([expect.objectContaining({ ytId: 'aaaaaaaaaaa', owner: '频道主' })])
+  })
+
+  it('继续展开遇到验证的那一页，保留先前页面和列表', async () => {
+    const { service, run } = setup({ respond: () => ({ id: 'list', playlist_count: 1, entries: [entry('ccccccccccc')] }) })
+    run.mockResolvedValueOnce(ok({ id: 'PLfirst', playlist_count: 1, entries: [entry('aaaaaaaaaaa')] }))
+    run.mockResolvedValueOnce(ok({ id: 'PLsecond', playlist_count: 51, entries: [entry('bbbbbbbbbbb')] }))
+    run.mockRejectedValueOnce(new YtVerifyError())
+    const verification = new Verification({ tasks: () => [], changed() {}, prompt() {}, resume() {} })
+    const result = verification.operation('youtube', null, (verifyRequest) =>
+      service.expand([lazyList('PLfirst'), lazyList('PLsecond')], { account: null, verifyRequest }))
+    await vi.waitFor(() => expect(verification.list()).toHaveLength(1))
+    await verification.confirm(verification.list()[0].id, 'youtube', async () => 'verified')
+    expect((await result).map((item) => item.ytId)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'])
+    expect(run.mock.calls.map(([, args]) => [args.at(-1), args.at(-2)])).toEqual([
+      ['https://www.youtube.com/playlist?list=PLfirst', '1:50'],
+      ['https://www.youtube.com/playlist?list=PLsecond', '1:50'],
+      ['https://www.youtube.com/playlist?list=PLsecond', '51:100'],
+      ['https://www.youtube.com/playlist?list=PLsecond', '51:100']
+    ])
+    expect(run.mock.calls[3][0]).toMatchObject({ cookies: '/tmp/verified.txt' })
   })
 
   it('不知道总数时，取到空页就停', async () => {

@@ -13,9 +13,12 @@ const yt = {
   removeAccount: vi.fn(),
   checkAccount: vi.fn()
 }
-Object.defineProperty(window, 'api', { value: { yt }, configurable: true })
+const dy = { listBrowsers: vi.fn(), importBrowser: vi.fn() }
+const auth = { chooseBrowserFolder: vi.fn() }
+Object.defineProperty(window, 'api', { value: { platform: 'darwin', auth, yt, dy }, configurable: true })
 const { useStore } = await import('../store')
 const { YtAccountSettings, YtLoginDialog } = await import('./YtAccounts')
+const { DyLoginDialog } = await import('./DyAccounts')
 const initial = useStore.getState()
 
 const profile = (id: string, browser: string, extra: Partial<BrowserProfile> = {}): BrowserProfile => ({
@@ -40,6 +43,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it.each(['youtube', 'douyin'] as const)('%s 读不到浏览器时显示授权入口，选完目录可导入', async (site) => {
+  const service = site === 'youtube' ? yt : dy
+  service.listBrowsers.mockResolvedValue([profile('chrome::', 'Chrome', { blocked: true, hasBiliLogin: false })])
+  auth.chooseBrowserFolder.mockResolvedValue([profile('chrome::Default', 'Chrome')])
+  service.importBrowser.mockResolvedValue(site === 'youtube' ? a : { accounts: [] })
+  await m.render(site === 'youtube' ? createElement(YtLoginDialog) : createElement(DyLoginDialog))
+  if (site === 'douyin') await click(getButton(m.container, /浏览器/))
+  expect(text()).toContain('Chrome')
+  expect(findButton(m.container, '导入')).toBeUndefined()
+  await click(getButton(m.container, '选择浏览器文件夹'))
+  expect(auth.chooseBrowserFolder).toHaveBeenCalledExactlyOnceWith('chrome::', site)
+  await click(getButton(m.container, '导入'))
+  expect(service.importBrowser).toHaveBeenCalledExactlyOnceWith('chrome::Default')
+})
+
 describe('YtLoginDialog', () => {
   it('查找时显示加载中，之后只列出有 YouTube 登录的浏览器', async () => {
     const list = deferred<BrowserProfile[]>()
@@ -54,7 +72,8 @@ describe('YtLoginDialog', () => {
     expect(text()).not.toContain('正在查找浏览器…')
     expect(text()).toContain('Chrome 的默认配置')
     expect(text()).not.toContain('Edge')
-    expect(text()).not.toContain('Brave')
+    expect(text()).toContain('Brave')
+    expect(text()).not.toContain('Brave 的默认配置')
     expect(text()).not.toContain('没有在浏览器里找到 YouTube 登录')
   })
 

@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 // 下载、合并、附加内容（封面、字幕、弹幕）相关的报错和提示
 export default {
+  verificationRequired: '{site} demande une vérification',
+  verificationCanceled: 'Vérification annulée. Analyse interrompue.',
+  verificationFinished: 'Cette demande de vérification est terminée.',
+  verificationRepeated: 'La plateforme demande toujours une vérification. Réessayez quand vous êtes prêt.',
+  verificationYoutube: 'Validez la demande ou connectez-vous à YouTube dans votre navigateur, puis revenez ici.',
+  verificationBrowser: 'Importez la session du navigateur utilisé pour la vérification.',
+  verificationContinue: 'Vérification faite, continuer',
+  verificationLater: 'Plus tard',
+  verificationWrongAccount: 'Utilisez le compte YouTube associé à ces tâches ({account}).',
+  verificationCancelParsing: 'Annuler l’analyse',
   // errors.ts：文件系统错误
   diskFull: 'Espace disque insuffisant',
   /** 拼在下面几条报错后面，指出出错的路径 */

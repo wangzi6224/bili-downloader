@@ -10,7 +10,7 @@ import { parseDyCookieText } from './cookies'
 import { DyLoginError } from './errors'
 import type { DyGateSnapshot, DouyinGate } from './gate'
 import type { DouyinService } from './service'
-import type { DouyinTransport } from './transport/types'
+import type { DouyinTransport, DyRequest } from './transport/types'
 
 export interface DyControllerDeps {
   api: Pick<DouyinApi, 'self' | 'verify'>
@@ -29,6 +29,7 @@ export interface DyControllerDeps {
   onStatus: (status: DyAccountState[]) => void
   /** 要用户做一件事（验证）：发系统通知 */
   onNeedsUser: () => void
+  onVerified?: (account: string | null) => void
 }
 
 export class DouyinController {
@@ -40,7 +41,8 @@ export class DouyinController {
     const { accounts, transport, gate, queue } = deps
     accounts.on('login', (id: string) => {
       transport.dispose(id)
-      gate.reset(id)
+      // 切换账号时保留触发验证的原请求，用户回来后仍能完成验证。
+      if (this.states.get(id)?.state !== 'verify') gate.reset(id)
       queue.siteLoginChanged('douyin', id)
     })
     accounts.on('removed', (id: string) => {
@@ -70,14 +72,14 @@ export class DouyinController {
   }
 
   /** 亮出窗口让用户完成验证；同一个账号同时只开一个 */
-  verify(account: string | null): Promise<DyAccountState[]> {
+  verify(account: string | null, fallback?: DyRequest): Promise<DyAccountState[]> {
     const key = account ?? ''
     const running = this.verifying.get(key)
     if (running) return running
-    const run = this.deps.api
-      .verify(account)
+    const run = (fallback ? this.deps.api.verify(account, undefined, fallback) : this.deps.api.verify(account))
       .then(() => {
-        this.deps.queue.siteVerified('douyin', account)
+        if (this.deps.onVerified) this.deps.onVerified(account)
+        else this.deps.queue.siteVerified('douyin', account)
         return this.status()
       })
       .finally(() => this.verifying.delete(key))

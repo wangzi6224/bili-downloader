@@ -23,6 +23,7 @@ import { api, useStore } from '../store'
 import { DyOptionsEditor, type DyEditable } from './DyOptionsEditor'
 import { Section } from './OptionsEditor'
 import { intervals } from './SubscriptionsPage'
+import { VerificationBanners } from './VerificationDialog'
 import { Badge, Banner, Button, Dropdown, IconButton, Input, MenuItem, Modal, Select, STROKE } from './ui'
 
 /** 自动加载全部分页时每页的间隔 */
@@ -49,7 +50,9 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
   const t = useT()
   const set = useStore((s) => s.set)
   const settings = useStore((s) => s.settings)!
-  const account = useStore((s) => currentDyAccount(s.dyAccounts))
+  const account = useStore((s) => result.dyAccount === undefined
+    ? currentDyAccount(s.dyAccounts)
+    : s.dyAccounts?.accounts.find((item) => item.id === result.dyAccount))
 
   const [groups, setGroups] = useState<MediaGroup[]>(result.groups)
   const [paging, setPaging] = useState<Paging | undefined>(result.paging)
@@ -104,7 +107,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
     setInfo(null)
     setInfoError(null)
     api.dy
-      .streamInfo(probe)
+      .streamInfo(probe, result.dyAccount)
       .then((s) => {
         if (!alive) return
         setInfo(s)
@@ -170,7 +173,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
     try {
       const notes: string[] = []
       for (const b of enqueueBatches(result, groups, items)) {
-        const note = await api.dy.enqueue({ ...b, options })
+        const note = await api.dy.enqueue({ ...b, options }, result.dyAccount)
         if (note) notes.push(note)
       }
       if (notes.length) set({ dyNotice: notes.join(t('input.separator')) })
@@ -255,6 +258,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
         </div>
       )}
 
+      <VerificationBanners site="douyin" inSelection />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col border-r border-line">
           {showList && (

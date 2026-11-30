@@ -1721,7 +1721,7 @@ describe('手动去水印', () => {
 
 const { setYoutube } = await import('../youtube/service')
 const { prepareYtExtras } = await import('../youtube/extras')
-const { YtLoginRequiredError } = await import('../youtube/errors')
+const { YtLoginRequiredError, YtVerifyError } = await import('../youtube/errors')
 
 /** 一个画面流加一个音频流的最小视频信息 */
 const ytInfo = (id: string, webm = false): YtVideoInfo => ({
@@ -1850,6 +1850,42 @@ describe('YouTube 任务', () => {
     gate.resolve({ stdout: '', stderr: '' })
     await settle()
     expect(m.list()[0].status).toBe('done')
+  })
+
+  it('YouTube 下载途中被要求验证时保留分片，验证后用同一格式和目录续传', async () => {
+    yt.exec.mockImplementationOnce(async (args) => {
+      writeFileSync(join(args[args.indexOf('-P') + 1], 'v.mp4.part'), 'part')
+      throw new YtVerifyError()
+    })
+    const m = make()
+    const task = m.enqueue(ytReq([ytItem('aaaaaaaaaaa')])).created[0]
+    await settle()
+    expect(task).toMatchObject({ status: 'waitingAuth', waitReason: 'verify', ytFormat: 'v,a' })
+    expect(task.retryAt).toBeUndefined()
+    expect(readFileSync(tmpOf(task.id, 'v.mp4.part'), 'utf8')).toBe('part')
+    yt.exec.mockImplementationOnce(async (args, options) => {
+      expect(args).toEqual(yt.exec.mock.calls[0][0])
+      expect(options?.account).toBe('verified')
+      expect(readFileSync(tmpOf(task.id, 'v.mp4.part'), 'utf8')).toBe('part')
+      return { stdout: '', stderr: '' }
+    })
+    m.siteVerified('youtube', null, 'verified')
+    await settle()
+    expect(task).toMatchObject({ status: 'done', ytAccount: 'verified' })
+  })
+
+  it('验证完成前已启动的访客下载迟到时用已导入的账号继续', async () => {
+    const late = deferred<void>()
+    yt.info.mockRejectedValueOnce(new YtVerifyError()).mockReturnValueOnce(late.promise.then(() => { throw new YtVerifyError() }))
+    const m = make()
+    const [first, second] = m.enqueue(ytReq([ytItem('aaaaaaaaaaa'), ytItem('bbbbbbbbbbb')])).created
+    await settle()
+    expect(first.status).toBe('waitingAuth')
+    expect(second.status).toBe('fetching')
+    m.siteVerified('youtube', null, 'verified')
+    late.resolve(undefined)
+    await settle()
+    expect(second).toMatchObject({ status: 'done', ytAccount: 'verified' })
   })
 
   it('WebM 写不进封面：要嵌入的封面改为另存在旁边', async () => {

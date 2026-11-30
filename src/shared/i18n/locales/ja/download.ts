@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 // ダウンロード、結合、追加コンテンツ（カバー画像、字幕、弾幕）に関するエラーとヒント
 export default {
+  verificationRequired: '{site} で認証が必要です',
+  verificationCanceled: '認証を取り消し、解析を停止しました。',
+  verificationFinished: 'この認証リクエストは終了しました。',
+  verificationRepeated: '引き続き認証が必要です。準備ができたら再試行してください。',
+  verificationYoutube: 'ブラウザーで YouTube の認証またはログインを済ませてから、ここに戻ってください。',
+  verificationBrowser: '認証に使ったブラウザーからセッションをインポートしてください。',
+  verificationContinue: '認証を完了して続行',
+  verificationLater: '後で行う',
+  verificationWrongAccount: 'これらのタスクに紐づく YouTube アカウント（{account}）を使用してください。',
+  verificationCancelParsing: '解析を取り消す',
   // errors.ts：ファイルシステムのエラー
   diskFull: 'ディスクの空き容量が不足しています',
   /** 下のいくつかのエラーの後ろに付けて、エラーが起きたパスを示す */

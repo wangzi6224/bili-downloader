@@ -8,7 +8,7 @@ export default {
   engineUnreachable: 'YouTube コンポーネントをダウンロードできませんでした：{reason}。ネットワークを確認するか、「設定 → ネットワークと詳細」でプロキシを設定してください',
   engineBroken: 'YouTube コンポーネントを実行できません：{reason}',
   engineBlocked: 'YouTube コンポーネントがセキュリティソフトにブロックされました。{path} をウイルス対策ソフトの許可リストに追加してから再試行してください',
-  errBot: 'YouTube からロボットでないことの確認を求められました（{reason}）。しばらくすると自動で再試行します。アカウントで YouTube のログインをインポートすると、たいてい解決します',
+  errRateLimit: 'YouTube のリクエスト制限に達しました（{reason}）。しばらくしてから再試行してください。',
   errAge: 'この動画には年齢制限があり、ダウンロードするには YouTube へのログインが必要です（{reason}）',
   errMembers: 'チャンネルメンバー限定の動画です。メンバーになっている YouTube アカウントでログインしてください（{reason}）',
   errLogin: 'ダウンロードするには YouTube へのログインが必要です（{reason}）',

@@ -124,9 +124,22 @@ export interface PageResult {
   hasMore: boolean
   /** 按游标翻页的来源：下一页要用的来源（带新游标） */
   next?: PagedSource
+  ytAccount?: string | null
 }
 
 export type WaitReason = 'login' | 'verify'
+
+export type VerificationSite = 'youtube' | 'douyin'
+
+export interface VerificationRequest {
+  id: string
+  site: VerificationSite
+  account: string | null
+  parsing: number
+  downloads: number
+  open: boolean
+  repeated: boolean
+}
 
 /** 整个视频 / 合集 / 剧集的元数据，用于命名和 NFO */
 export interface MediaMeta {
@@ -156,6 +169,9 @@ export interface ParseResult {
   failures?: { input: string; error: string }[]
   /** 要告诉用户的限制，例如未登录只能看到第一页 */
   note?: string
+  /** 应用里发起解析时实际使用的账号，选择下载和翻页时沿用。 */
+  ytAccount?: string | null
+  dyAccount?: string | null
 }
 
 export type CodecPref = 'avc' | 'hevc' | 'av1'
@@ -179,6 +195,7 @@ export interface AudioOption {
 }
 
 export interface StreamInfo {
+  ytAccount?: string | null
   qualities: QualityOption[]
   audios: AudioOption[]
   /** 没有独立音轨（例如静音视频） */
@@ -767,11 +784,11 @@ export interface YoutubeApi {
   }
   parse(input: string): Promise<ParseResult>
   /** 播放列表、频道的第 page 页（url 是 paging.source.url） */
-  parseMore(url: string, page: number): Promise<PageResult>
+  parseMore(url: string, page: number, account?: string | null): Promise<PageResult>
   parseBatch(inputs: string[]): Promise<ParseResult>
-  streamInfo(item: MediaItem): Promise<StreamInfo>
-  /** 用当前 YouTube 账号加入下载队列；返回提示（例如有的播放列表展开失败） */
-  enqueue(req: EnqueueRequest): Promise<string | undefined>
+  streamInfo(item: MediaItem, account?: string | null): Promise<StreamInfo>
+  /** 沿用解析时的账号；未指定时使用当前账号。 */
+  enqueue(req: EnqueueRequest, account?: string | null): Promise<{ note?: string; ytAccount: string | null }>
   accounts(): Promise<YtAccountsSnapshot>
   onAccountsChanged(cb: (s: YtAccountsSnapshot) => void): () => void
   /** 浏览器配置档；hasBiliLogin 表示有没有 YouTube 登录 */
@@ -829,9 +846,9 @@ export interface DouyinBridgeApi {
   /** 列表的第 page 页，source 是上一页给的 paging.source 或 next */
   parseMore(source: { url: string; cursor: string; account?: string | null }, page: number): Promise<PageResult>
   parseBatch(inputs: string[]): Promise<ParseResult>
-  streamInfo(item: MediaItem): Promise<StreamInfo>
-  /** 用当前抖音账号加入下载队列 */
-  enqueue(req: EnqueueRequest): Promise<string | undefined>
+  streamInfo(item: MediaItem, account?: string | null): Promise<StreamInfo>
+  /** 沿用解析时的账号；未指定时使用当前账号。 */
+  enqueue(req: EnqueueRequest, account?: string | null): Promise<string | undefined>
   accounts(): Promise<DyAccountsSnapshot>
   onAccountsChanged(cb: (s: DyAccountsSnapshot) => void): () => void
   /** 打开扫码登录窗口；用户关掉窗口时账号不变 */
@@ -856,6 +873,16 @@ export interface BiliApi {
   platform: string
   yt: YoutubeApi
   dy: DouyinBridgeApi
+  verification: {
+    list(): Promise<VerificationRequest[]>
+    onChanged(cb: (requests: VerificationRequest[]) => void): () => void
+    reopen(id: string): Promise<void>
+    dismiss(id: string): Promise<void>
+    cancelParsing(id: string): Promise<void>
+    openYoutube(id: string): Promise<void>
+    confirmYoutube(id: string, source: { profile: string } | { cookies: string }): Promise<void>
+    verifyDouyin(id: string): Promise<void>
+  }
   auth: {
     check(): Promise<AuthState>
     accounts(): Promise<AccountState>
@@ -866,7 +893,7 @@ export interface BiliApi {
     onAccountsChanged(cb: (state: AccountState) => void): () => void
     openLoginWindow(target?: LoginTarget): Promise<AuthState>
     listBrowsers(): Promise<BrowserProfile[]>
-    chooseBrowserFolder(id: string): Promise<BrowserProfile[] | null>
+    chooseBrowserFolder(id: string, site?: VerificationSite): Promise<BrowserProfile[] | null>
     importFromBrowser(id: string, target?: LoginTarget): Promise<AuthState>
     /** 手动粘贴的 Cookie：分号分隔或浏览器插件导出的 JSON */
     importCookie(text: string, target?: LoginTarget): Promise<AuthState>

@@ -2,7 +2,8 @@
 import { t } from '@shared/i18n'
 import type { MediaItem, PageResult, ParseResult, StreamInfo } from '@shared/types'
 import { needsYtLogin, parseYtInput, ytTargetUrl, type YtTarget } from '@shared/ytUrl'
-import { AbortError } from '../download/errors'
+import { AbortError, needsVerification, VerificationCanceledError } from '../download/errors'
+import type { VerificationRunner } from '../verification'
 import { YtEngineError, YtLoginRequiredError } from './errors'
 import { ytStreamInfo } from './pick'
 import { listResult, pageRange, pageResult, videoResult, YT_PLAYLIST_KEY } from './resolve'
@@ -39,8 +40,14 @@ export interface ExecOptions extends Pick<RunOptions, 'signal' | 'onLine'> {
   account?: string | null
 }
 
+interface MediaOptions extends ExecOptions {
+  /** 某一页或视频卡在验证时，续接该请求，保留已展开的结果。 */
+  verifyRequest?: VerificationRunner
+}
+
 export class YoutubeService {
   private cache = new Map<string, { at: number; info: Promise<YtVideoInfo> }>()
+  private verifiedSessions = new Map<string, object>()
 
   constructor(private readonly deps: YoutubeDeps) {}
 
@@ -53,6 +60,11 @@ export class YoutubeService {
     return this.deps.currentAccount()
   }
 
+  clearAccountInfo(account: string): void {
+    this.verifiedSessions.set(account, {})
+    for (const key of this.cache.keys()) if (key.startsWith(`${account}\n`)) this.cache.delete(key)
+  }
+
   private accountOf(o: ExecOptions): string | undefined {
     return o.account === null ? undefined : (o.account ?? this.deps.currentAccount())
   }
@@ -62,14 +74,26 @@ export class YoutubeService {
     const run = this.deps.run ?? runYtdlp
     return this.deps.useEngine(async (exe) => {
       const env = await this.deps.env()
-      const cookie = await this.deps.cookies(this.accountOf(o))
+      const account = this.accountOf(o)
+      const session = account && this.verifiedSessions.get(account)
+      const attempt = async (): Promise<{ stdout: string; stderr: string }> => {
+        const cookie = await this.deps.cookies(account)
+        try {
+          return await run({ ...env, exe, cookies: cookie?.file }, args, { signal: o.signal, onLine: o.onLine })
+        } finally {
+          await cookie?.done()
+        }
+      }
       try {
-        return await run({ ...env, exe, cookies: cookie?.file }, args, { signal: o.signal, onLine: o.onLine })
+        try {
+          return await attempt()
+        } catch (e) {
+          if (!account || session === this.verifiedSessions.get(account) || o.signal?.aborted || !needsVerification(e)) throw e
+          return await attempt()
+        }
       } catch (e) {
         if (e instanceof YtEngineError) this.deps.onEngineError?.()
         throw e
-      } finally {
-        await cookie?.done()
       }
     })
   }
@@ -124,7 +148,7 @@ export class YoutubeService {
   }
 
   /** 画质、音频、字幕选项；列表里的播放列表项取它的第一个视频 */
-  async streamInfo(item: MediaItem, o: ExecOptions = {}): Promise<StreamInfo> {
+  async streamInfo(item: MediaItem, o: MediaOptions = {}): Promise<StreamInfo> {
     let id = item.ytId
     if (!id && item.key.startsWith(YT_PLAYLIST_KEY)) {
       const first = (await this.expand([item], o)).find((i) => i.ytId && !i.unavailable)
@@ -132,14 +156,18 @@ export class YoutubeService {
       id = first.ytId
     }
     if (!id) throw new Error(t('yt.noFormats'))
-    return ytStreamInfo(await this.info(`https://www.youtube.com/watch?v=${id}`, o))
+    const url = `https://www.youtube.com/watch?v=${id}`
+    const info = o.verifyRequest
+      ? await o.verifyRequest(url, (account) => this.info(url, { ...o, account }))
+      : await this.info(url, o)
+    return ytStreamInfo(info)
   }
 
   /**
    * 列表里的播放列表项展开成里面的全部视频（加入下载队列前），其余原样保留。
    * 展开失败的以 unavailable 返回，不影响其他项
    */
-  async expand(items: MediaItem[], o: ExecOptions = {}): Promise<MediaItem[]> {
+  async expand(items: MediaItem[], o: MediaOptions = {}): Promise<MediaItem[]> {
     const out: MediaItem[] = []
     for (const item of items) {
       if (!(item.lazy && item.key.startsWith(YT_PLAYLIST_KEY))) {
@@ -150,13 +178,15 @@ export class YoutubeService {
       const url = `https://www.youtube.com/playlist?list=${listId}`
       try {
         for (let page = 1; ; page++) {
-          const pl = await this.flat(url, page, o)
+          const pl = o.verifyRequest
+            ? await o.verifyRequest(url, (account) => this.flat(url, page, { ...o, account }))
+            : await this.flat(url, page, o)
           const got = pageResult(pl, page)
           out.push(...got.items.filter((i) => i.ytId).map((i) => ({ ...i, owner: i.owner ?? item.owner })))
           if (!got.hasMore || !got.items.length) break
         }
       } catch (e) {
-        if (e instanceof AbortError) throw e
+        if (e instanceof AbortError || e instanceof VerificationCanceledError) throw e
         out.push({ ...item, lazy: false, unavailable: e instanceof Error ? e.message : String(e) })
       }
     }

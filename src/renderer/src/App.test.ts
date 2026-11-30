@@ -36,6 +36,7 @@ const api = {
   settings: { get: vi.fn(), set: vi.fn(), onChanged: on('settings') },
   i18n: { get: vi.fn(), onChanged: on('i18n') },
   download: { list: vi.fn(), onUpdate: on('tasks') },
+  verification: { list: vi.fn(), onChanged: on('verification') },
   auth: { check: vi.fn(), accounts: vi.fn(), onRequired: on('required'), onChanged: on('auth'), onAccountsChanged: on('accounts') },
   update: { state: vi.fn(), onState: on('update'), onPrompt: on('prompt') },
   app: { onCloseRequested: on('close'), onOpenSettings: on('openSettings') },
@@ -73,6 +74,7 @@ beforeEach(() => {
   delete document.documentElement.dataset.brand
   api.i18n.get.mockResolvedValue('zh-CN')
   api.download.list.mockResolvedValue([])
+  api.verification.list.mockResolvedValue([])
   api.auth.check.mockResolvedValue({ loggedIn: false })
   api.auth.accounts.mockResolvedValue({ accounts: [], legacyCount: 0 })
   api.update.state.mockResolvedValue({ current: '0.20.0' })

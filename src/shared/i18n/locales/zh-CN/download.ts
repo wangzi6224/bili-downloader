@@ -1,5 +1,15 @@
 // 下载、合并、附加内容（封面、字幕、弹幕）相关的报错和提示
 export default {
+  verificationRequired: '{site} 要求完成验证',
+  verificationCanceled: '已取消验证，解析已停止。',
+  verificationFinished: '这条验证请求已结束。',
+  verificationRepeated: '平台仍要求验证。准备好后可以再试一次。',
+  verificationYoutube: '请在浏览器中完成 YouTube 验证或登录，然后回到这里。',
+  verificationBrowser: '请从刚才完成验证的浏览器导入会话。',
+  verificationContinue: '我已验证，继续',
+  verificationLater: '稍后处理',
+  verificationWrongAccount: '请使用这些任务绑定的 YouTube 账号（{account}）。',
+  verificationCancelParsing: '取消解析',
   // errors.ts：文件系统错误
   diskFull: '磁盘空间不足',
   /** 拼在下面几条报错后面，指出出错的路径 */

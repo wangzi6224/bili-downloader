@@ -172,9 +172,11 @@ describe('preload', () => {
     registerYoutubeIpc({ engine: {}, accounts: {}, service: {}, parseAndRecord: vi.fn(), enqueue: vi.fn() } as never)
     const { registerDouyinIpc } = await import('../main/douyin/setup')
     registerDouyinIpc({ controller: {}, accounts: {}, service: {}, enqueue: vi.fn() } as never)
+    const { registerVerificationIpc } = await import('../main/verificationIpc')
+    registerVerificationIpc({ verification: {}, openExternal: vi.fn(), importYoutube: vi.fn(), verifyDouyin: vi.fn() } as never)
 
     expect([...invoked].sort()).toEqual([...h.registered].sort())
-    expect(invoked.size).toBe(114)
+    expect(invoked.size).toBe(121)
     // 每个 api 函数各用一个频道，主进程也没有重复注册
     expect(invokers).toBe(invoked.size)
     expect(new Set(h.registered).size).toBe(h.registered.length)
@@ -194,6 +196,7 @@ describe('preload', () => {
       'subs:update',
       'update:prompt',
       'update:state',
+      'verification:changed',
       'wm:ai:status',
       'yt:accountsChanged',
       'yt:engine:status'

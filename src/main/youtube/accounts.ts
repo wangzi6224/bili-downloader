@@ -73,8 +73,11 @@ export async function whoAmI(cookies: PlainCookie[], f: typeof fetch = fetch, no
     },
     body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: WEB_VERSION, hl: 'en' } } })
   })
-  if (res.status === 401 || res.status === 403) return undefined
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined)
+    if (res.status === 401 || res.status === 403) return undefined
+    throw new Error(`HTTP ${res.status}`)
+  }
   const data = (await res.json()) as MenuResponse
   const header = data.actions?.[0]?.openPopupAction?.popup?.multiPageMenuRenderer?.header?.activeAccountHeaderRenderer
   const name = header?.accountName?.simpleText
@@ -94,6 +97,7 @@ interface Store {
  */
 export class YtAccounts extends EventEmitter {
   private store: Store
+  private imports = new Map<string, object>()
 
   constructor(
     private readonly dir: string,
@@ -150,28 +154,54 @@ export class YtAccounts extends EventEmitter {
     }
   }
 
-  /** 导入一份登录：确认有效后，同一个人的更新原账号，否则新加一个，并设为当前账号 */
-  async add(cookies: PlainCookie[]): Promise<YtAccount> {
+  private async identify(cookies: PlainCookie[]): Promise<YtIdentity> {
     if (!cookies.some((c) => c.name === YT_LOGIN_COOKIE && c.value)) throw new Error(t('ytLogin.noLoginCookie'))
     const who = await whoAmI(cookies, this.deps.fetch).catch((e: unknown) => {
       throw new Error(t('ytLogin.verifyFailed', { reason: e instanceof Error ? e.message : String(e) }))
     })
     if (!who) throw new Error(t('ytLogin.expired'))
+    return who
+  }
+
+  /** 导入一份登录：确认有效后，同一个人的更新原账号，否则新加一个，并设为当前账号 */
+  async add(cookies: PlainCookie[]): Promise<YtAccount> {
+    const who = await this.identify(cookies)
     const same = this.store.accounts.find((a) => (who.handle && a.handle === who.handle) || (!who.handle && a.name === who.name))
+    return this.saveImport(cookies, who, same, true)
+  }
+
+  /** 验证完成后只刷新原账号。访客可选择账号，但不改变应用里当前选中的账号。 */
+  async importVerified(cookies: PlainCookie[], expected: string | null): Promise<string> {
+    const who = await this.identify(cookies)
+    const byHandle = who.handle && this.store.accounts.find((a) => a.handle?.toLowerCase() === who.handle?.toLowerCase())
+    const same = expected === null ? byHandle || undefined : this.store.accounts.find((a) => a.id === expected)
+    if (expected !== null) {
+      if (!same) throw new Error(t('ytLogin.accountNotFound'))
+      const sameSession = (!same.handle || !who.handle) && this.readCookies(expected).some((c) =>
+        c.name === YT_LOGIN_COOKIE && Boolean(c.value) && cookies.some((next) => next.name === c.name && next.value === c.value))
+      if (byHandle !== same && !sameSession) {
+        throw new Error(t('download.verificationWrongAccount', { account: same.handle ?? same.name }))
+      }
+    }
+    return this.saveImport(cookies, who, same, false).id
+  }
+
+  private saveImport(cookies: PlainCookie[], who: YtIdentity, same: YtAccount | undefined, select: boolean): YtAccount {
     const account: YtAccount = {
       id: same?.id ?? randomUUID(),
       name: who.name,
-      handle: who.handle,
+      handle: select ? who.handle : (who.handle ?? same?.handle),
       avatar: who.avatar,
       addedAt: same?.addedAt ?? this.now(),
       checkedAt: this.now(),
       status: 'ready'
     }
     this.writeCookies(account.id, cookies)
+    this.imports.set(account.id, {})
     this.store.accounts = same ? this.store.accounts.map((a) => (a.id === same.id ? account : a)) : [...this.store.accounts, account]
-    this.store.current = account.id
+    if (select) this.store.current = account.id
     this.save()
-    this.emit('login', account.id)
+    if (select) this.emit('login', account.id)
     return account
   }
 
@@ -185,6 +215,7 @@ export class YtAccounts extends EventEmitter {
   remove(id: string): void {
     if (!this.store.accounts.some((a) => a.id === id)) throw new Error(t('ytLogin.accountNotFound'))
     rmSync(this.cookiePath(id), { force: true })
+    this.imports.delete(id)
     this.store.accounts = this.store.accounts.filter((a) => a.id !== id)
     if (this.store.current === id) this.store.current = this.store.accounts[0]?.id
     this.save()
@@ -209,6 +240,7 @@ export class YtAccounts extends EventEmitter {
     if (!id) return undefined
     const cookies = this.readCookies(id)
     if (!cookies.length) return undefined
+    const imported = this.imports.get(id)
     mkdirSync(tmpDir, { recursive: true })
     const file = join(tmpDir, `${randomUUID()}.txt`)
     writeFileSync(file, toNetscape(cookies), { mode: 0o600 })
@@ -217,7 +249,7 @@ export class YtAccounts extends EventEmitter {
       done: async () => {
         try {
           const fresh = parseNetscape(readFileSync(file, 'utf8'))
-          if (fresh.length && this.store.accounts.some((a) => a.id === id)) {
+          if (fresh.length && this.imports.get(id) === imported && this.store.accounts.some((a) => a.id === id)) {
             this.writeCookies(id, mergeCookies(this.readCookies(id), fresh, Math.floor(this.now() / 1000)))
           }
         } catch {
