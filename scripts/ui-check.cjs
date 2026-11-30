@@ -5,6 +5,7 @@ const { join, resolve } = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
 const { app, BrowserWindow, ipcMain, nativeTheme, screen } = require('electron')
 const { fixtures, link, titles } = require('./ui-fixture.cjs')
+const { version: appVersion } = require('../package.json')
 
 const perf = process.argv.includes('--perf')
 const option = (name) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined
@@ -265,6 +266,7 @@ async function main() {
       return settings
     },
     'i18n:get': () => 'zh-CN',
+    'verification:list': () => [],
     'dl:list': () => tasks,
     'dl:pause': (id) => {
       tasks.find((task) => task.id === id).status = 'paused'
@@ -272,7 +274,7 @@ async function main() {
     },
     'auth:check': () => ({ loggedIn: false }),
     'auth:accounts': () => ({ accounts: [], legacyCount: 0 }),
-    'update:state': () => ({ state: 'idle', current: '0.21.1' }),
+    'update:state': () => ({ state: 'idle', current: appVersion }),
     'yt:accounts': () => ({ accounts: [] }),
     'yt:engine:status': () => ({ state: 'ready' }),
     'dy:accounts': () => ({ accounts: [] }),
