@@ -27,19 +27,21 @@
   }
 }
 
-[data-brand='youtube'] {
+:root[data-brand='youtube'] {
   --color-bili: #ff1f3d;
   --color-bili-dark: #d9001b;
   --color-bili-light: #ff7a8c;
   --color-sky: #3ea6ff;
+  --accent-fill: #bd1833;
 }
 
 /* 抖音：青绿主色（黑色在暗色模式里看不见），红色点缀 */
-[data-brand='douyin'] {
+:root[data-brand='douyin'] {
   --color-bili: #0fb5ae;
   --color-bili-dark: #06827e;
   --color-bili-light: #5ad6d0;
   --color-sky: #fe2c55;
+  --accent-fill: #076b67;
 }
 
 /* ---------- 切换平台的动画 ----------
@@ -67,30 +69,20 @@
 
 html {
   transition:
-    --color-bili 0.45s ease,
-    --color-bili-dark 0.45s ease,
-    --color-bili-light 0.45s ease,
-    --color-sky 0.45s ease;
+    --color-bili 160ms ease-out,
+    --color-bili-dark 160ms ease-out,
+    --color-bili-light 160ms ease-out,
+    --color-sky 160ms ease-out;
 }
 
-/* 侧栏和空状态的标志：叠在一起，当前平台的淡入、其他的旋转缩小着淡出 */
 .logo-mark {
-  transform-origin: 50% 50%;
-  transition:
-    opacity 0.4s ease,
-    transform 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  transition: opacity 160ms ease-out;
 }
 .logo-youtube,
 .logo-douyin,
 [data-brand='youtube'] .logo-bili,
 [data-brand='douyin'] .logo-bili {
   opacity: 0;
-  transform: scale(0.55) rotate(-30deg);
-}
-[data-brand='youtube'] .logo-bili,
-[data-brand='douyin'] .logo-bili,
-[data-brand='douyin'] .logo-youtube {
-  transform: scale(0.55) rotate(30deg);
 }
 [data-brand='douyin'] .logo-youtube {
   opacity: 0;
@@ -98,87 +90,43 @@ html {
 [data-brand='youtube'] .logo-youtube,
 [data-brand='douyin'] .logo-douyin {
   opacity: 1;
-  transform: none;
-}
-
-/* 整个界面从切换按钮的位置圆形展开（store.ts 的 switchSite 用 View Transitions 触发，--vt-x / --vt-y 是按钮中心） */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-new(root) {
-  animation: site-reveal 0.62s cubic-bezier(0.65, 0, 0.35, 1) both;
-}
-/* 旧画面同步挖出一样大的洞：macOS 侧栏是透明的毛玻璃，新画面透明处不能再透出旧画面，否则会有重影 */
-@property --vt-hole {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-::view-transition-old(root) {
-  mask-image: radial-gradient(
-    circle at var(--vt-x, 50%) var(--vt-y, 0%),
-    transparent var(--vt-hole),
-    #000 calc(var(--vt-hole) + 0.5px)
-  );
-  animation: site-hole 0.62s cubic-bezier(0.65, 0, 0.35, 1) both;
-}
-@keyframes site-reveal {
-  from {
-    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%));
-  }
-  to {
-    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0%));
-  }
-}
-@keyframes site-hole {
-  to {
-    --vt-hole: var(--vt-r, 150vmax);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html,
-  .logo-mark {
-    transition: none;
-  }
-  ::view-transition-new(root),
-  ::view-transition-old(root) {
-    animation: none;
-  }
 }
 
 /* 语义色：浅色 / 深色各一套，组件里写 bg-canvas、text-muted 这样的类，不用到处写 dark: */
 :root {
+  color-scheme: light dark;
   --canvas: #ffffff;
-  --surface: #f7f7f9;
+  --surface: #f2f3f6;
   --elevated: #ffffff;
-  --field: #ffffff;
-  --line: rgb(0 0 0 / 0.07);
-  --line-strong: rgb(0 0 0 / 0.12);
-  --hover: rgb(0 0 0 / 0.045);
-  --track: rgb(0 0 0 / 0.055);
+  --field: #f5f6f8;
+  --line: rgb(26 31 44 / 0.09);
+  --line-strong: rgb(26 31 44 / 0.16);
+  --hover: rgb(26 31 44 / 0.045);
+  --track: rgb(26 31 44 / 0.065);
   --thumb: #ffffff;
-  --fg: #1d1d1f;
-  --muted: #6e6e73;
-  --subtle: #a1a1a6;
+  --fg: #20222a;
+  --muted: #565c69;
+  --subtle: #676d7b;
+  --accent-fill: #b92d5a;
+  --accent-ink: var(--accent-fill);
+  --workspace-gutter: clamp(20px, 2.6vw, 32px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #1e1e20;
-    --surface: #252528;
-    --elevated: #2b2b2e;
-    --field: #262629;
+    --canvas: #202126;
+    --surface: #2a2b31;
+    --elevated: #2d2f36;
+    --field: #282a31;
     --line: rgb(255 255 255 / 0.07);
     --line-strong: rgb(255 255 255 / 0.13);
     --hover: rgb(255 255 255 / 0.06);
     --track: rgb(255 255 255 / 0.08);
-    --thumb: #4a4a4e;
+    --thumb: #474a54;
     --fg: #f2f2f4;
-    --muted: #a1a1a8;
-    --subtle: #6c6c72;
+    --muted: #b7bac5;
+    --subtle: #a4a8b6;
+    --accent-ink: var(--color-bili-light);
   }
 }
 
@@ -195,6 +143,8 @@ html {
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-subtle: var(--subtle);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-ink: var(--accent-ink);
 }
 
 html,
@@ -222,16 +172,129 @@ body {
   background: transparent;
 }
 
+.app-sidebar {
+  width: 204px;
+  background: var(--surface);
+}
+
+[data-platform='darwin'] .app-shell {
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+}
+
+[data-platform='darwin'] .app-sidebar {
+  background: transparent;
+}
+
+.app-workspace {
+  background: var(--canvas);
+  border-inline-start: 1px solid var(--line);
+}
+
+[data-platform='darwin'] .app-workspace {
+  margin: 7px 7px 7px 0;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow: 0 2px 7px rgb(20 26 40 / 0.07);
+}
+
+.workspace-gutter {
+  padding-inline: var(--workspace-gutter);
+}
+
+.media-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  transition: background-color 120ms ease-out;
+}
+
+.media-row:hover,
+.media-row:focus-within {
+  background-color: var(--hover);
+}
+
+.media-cover {
+  width: 128px;
+  aspect-ratio: 16 / 9;
+}
+
+.media-cover--compact {
+  width: 88px;
+}
+
+.media-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.media-title:has(a:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.queue-status {
+  width: clamp(96px, 11vw, 128px);
+}
+
+.queue-actions {
+  width: 120px;
+}
+
+.queue-actions button {
+  width: 28px;
+  height: 28px;
+}
+
+.link-panel {
+  background: color-mix(in srgb, var(--surface) 68%, var(--canvas));
+  border-block-end: 1px solid var(--line);
+}
+
+[data-platform='darwin'] .link-panel {
+  border-radius: 14px 14px 0 0;
+}
+
+.link-field {
+  height: 44px;
+  background: var(--elevated);
+  border-radius: 12px;
+}
+
+@media (max-width: 980px) {
+  .media-cover:not(.media-cover--compact) {
+    width: 112px;
+  }
+
+  .media-row {
+    gap: 12px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-platform='darwin'] body,
+  [data-platform='darwin'] .app-sidebar {
+    background: var(--surface);
+  }
+
+  .modal-scrim {
+    backdrop-filter: none;
+  }
+}
+
 input,
 textarea {
   user-select: text;
 }
 
-button:focus-visible,
-a:focus-visible,
-summary:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-bili) 55%, transparent);
-  outline-offset: 1px;
+:is(button, a, summary, [role='button']):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
 @media (forced-colors: none) {
@@ -249,8 +312,8 @@ summary:focus-visible {
   }
 
   input[type='checkbox'].accent-bili:is(:checked, :indeterminate) {
-    border-color: var(--color-bili-dark);
-    background-color: var(--color-bili-dark);
+    border-color: var(--accent-fill);
+    background-color: var(--accent-fill);
   }
 
   input[type='checkbox'].accent-bili:checked::before {
@@ -273,7 +336,7 @@ summary:focus-visible {
   }
 
   input[type='checkbox'].accent-bili:focus-visible {
-    outline: 2px solid var(--color-bili-dark);
+    outline: 2px solid var(--accent-ink);
     outline-offset: 2px;
   }
 
@@ -315,14 +378,24 @@ summary:focus-visible {
   }
 }
 
-/* View Transitions 展开期间不做品牌色渐变（新界面直接是最终配色） */
-html.vt-site {
-  transition: none;
+.site-switch {
+  --site-unit: calc((100% - 6px) / 7);
+  grid-template-columns: 2fr 3fr 2fr;
 }
 
-/* 平台切换器的滑块：平滑移动，不回弹 */
 .site-thumb {
-  transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  left: calc(3px + var(--site-unit) * var(--site-offset, 0));
+  width: calc(var(--site-unit) * var(--site-span, 2));
+  transition: left 160ms ease-out, width 160ms ease-out;
+}
+
+.site-switch[data-site='youtube'] {
+  --site-offset: 2;
+  --site-span: 3;
+}
+
+.site-switch[data-site='douyin'] {
+  --site-offset: 5;
 }
 @media (prefers-reduced-motion: reduce) {
   .site-thumb {

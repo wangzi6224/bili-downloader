@@ -224,11 +224,11 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
   const kindLabel = result.batch ? t('selection.sources', { count: groups.length }) : paging || all.length > 1 ? (groups[0]?.title ?? t('dyUi.siteName')) : t('dyUi.siteName')
 
   return (
-    <Modal onClose={close} className="flex h-[86vh] max-w-6xl flex-col">
-      <div className="flex items-center gap-4 border-b border-line px-5 py-4">
+    <Modal onClose={close} label={result.title} className="flex h-[86vh] max-w-6xl flex-col">
+      <div className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
         {result.cover && <img src={result.cover} referrerPolicy="no-referrer" className="h-16 w-16 shrink-0 rounded-lg object-cover ring-1 ring-line" alt="" />}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-semibold">{result.title}</div>
+          <div className="line-clamp-2 text-xl leading-tight font-semibold tracking-tight" title={result.title}>{result.title}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Badge tone="brand">{kindLabel}</Badge>
             {result.owner && (
@@ -314,7 +314,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
             {visible.map((g) => (
               <div key={g.id}>
                 {groups.length > 1 && (
-                  <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-elevated/95 px-4 py-1.5 text-xs font-medium text-muted backdrop-blur">
+                  <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-elevated px-4 py-1.5 text-xs font-medium text-muted">
                     <SelectionCheckbox {...selectionSummary(g.items, selected)} onChange={(checked) => setMany(g.items, checked)} />
                     {g.title}
                     <span className="font-normal text-subtle tabular-nums">{g.items.length}</span>
@@ -391,7 +391,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
           </div>
         </div>
 
-        <div className="flex w-80 shrink-0 flex-col bg-surface">
+        <div className="flex w-[clamp(17rem,31vw,21rem)] shrink-0 flex-col bg-surface">
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
             <Section title={t('selection.quality')} dim={opts.output === 'audio' || videoless}>
               {!info && !infoError && probe && (
@@ -437,7 +437,7 @@ export function DySelectionDialog({ result }: { result: ParseResult }) {
             />
           </div>
 
-          <div className="border-t border-line bg-elevated p-4">
+          <div className="shrink-0 border-t border-line bg-elevated p-4">
             <div className="mb-2 text-xs text-muted">{account ? t('dyUi.fromAccount', { name: account.name }) : t('dyUi.notLoggedIn')}</div>
             {dupCount !== null ? (
               <div className="rounded-xl bg-amber-500/12 p-3 text-xs text-amber-800 dark:text-amber-200">

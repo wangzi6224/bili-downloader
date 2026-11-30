@@ -45,12 +45,13 @@ function NavItem({ view, label, icon: Icon, count }: { view: View; label: string
     <button
       type="button"
       onClick={() => set({ view })}
-      className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${on ? 'bg-black/[.07] text-fg dark:bg-white/10' : 'text-fg/80 hover:bg-black/[.04] dark:hover:bg-white/[.05]'}`}
+      aria-current={on ? 'page' : undefined}
+      className={`flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors ${on ? 'bg-track font-semibold text-fg' : 'font-medium text-muted hover:bg-hover hover:text-fg'}`}
     >
-      <Icon size={17} strokeWidth={STROKE} className={on ? 'text-bili' : 'text-muted'} />
-      <span className="flex-1 text-left">{label}</span>
+      <Icon size={17} strokeWidth={STROKE} className={`shrink-0 ${on ? 'text-accent-ink' : 'text-muted'}`} />
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count ? (
-        <span className="min-w-5 rounded-full bg-bili px-1.5 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">
+        <span className="min-w-5 rounded-full bg-bili/12 px-1.5 text-center text-[10px] leading-4 font-semibold text-accent-ink tabular-nums">
           {count}
         </span>
       ) : null}
@@ -174,12 +175,12 @@ function SiteSwitch() {
     <div
       role="radiogroup"
       aria-label={t('ytUi.switchSite')}
-      className="no-drag relative mx-3 mb-4 grid grid-cols-3 rounded-[9px] bg-black/[.045] p-[3px] dark:bg-white/[.07]"
+      data-site={site}
+      className="site-switch no-drag relative mx-3 mb-5 grid rounded-[10px] bg-track p-[3px]"
     >
       <span
         aria-hidden="true"
-        style={{ width: `calc((100% - 6px) / ${SITES.length})`, transform: `translateX(${SITES.indexOf(site) * 100}%)` }}
-        className="site-thumb pointer-events-none absolute inset-y-[3px] left-[3px] rounded-[7px] bg-elevated shadow-[0_0_0_0.5px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.08)] dark:bg-white/[.14] dark:shadow-none"
+        className="site-thumb pointer-events-none absolute inset-y-[3px] rounded-[7px] bg-elevated shadow-[0_0_0_0.5px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.08)] dark:bg-white/[.14] dark:shadow-none"
       />
       {options.map((o) => {
         const on = site === o.value
@@ -191,13 +192,10 @@ function SiteSwitch() {
             role="radio"
             aria-checked={on}
             title={other ? t('ytUi.otherRunning', { count: counts[o.value] }) : undefined}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              void switchSite(o.value, { x: r.left + r.width / 2, y: r.top + r.height / 2 })
-            }}
-            className={`relative z-10 flex h-[26px] min-w-0 items-center justify-center px-1 text-xs transition-colors duration-200 ${on ? 'font-medium text-fg' : 'text-muted hover:text-fg'}`}
+            onClick={() => void switchSite(o.value)}
+            className={`relative z-10 flex h-7 min-w-0 items-center justify-center rounded-[7px] px-1 text-xs transition-colors ${on ? 'font-semibold text-fg' : 'text-muted hover:text-fg'}`}
           >
-            <span className="truncate">{o.label}</span>
+            <span className="whitespace-nowrap">{o.label}</span>
             {/* 三格很窄：小圆点放在角上，不占文字的位置 */}
             {other && <span aria-label={t('ytUi.otherRunning', { count: counts[o.value] })} className="absolute top-[3px] right-[3px] size-[5px] rounded-full bg-bili" />}
           </button>
@@ -351,16 +349,16 @@ export function Sidebar() {
   const AccountCard = ACCOUNT_CARDS[site]
 
   return (
-    <aside className="flex w-[216px] shrink-0 flex-col">
+    <aside className="app-sidebar flex shrink-0 flex-col">
       {/* 红绿灯所在的拖拽区；其他系统用系统标题栏，不需要。系统把拖拽区当标题栏，双击会缩放窗口，所以侧边栏只留这一条 */}
-      <div className="drag hidden h-[52px] shrink-0 mac:block" />
-      <div className="flex items-center gap-2.5 px-5 pt-6 pb-5 mac:pt-0">
-        <Logo size={30} className="shrink-0 drop-shadow-sm" />
-        <div>
-          <div className="text-[15px] font-semibold tracking-tight">{t('common.appName')}</div>
+      <div className="drag hidden h-[50px] shrink-0 mac:block" />
+      <div className="flex items-center gap-2.5 px-4 pt-6 pb-5 mac:pt-0">
+        <Logo size={34} className="shrink-0" />
+        <div className="min-w-0">
+          <div className="truncate text-[15px] font-semibold tracking-tight" title={t('common.appName')}>{t('common.appName')}</div>
           {/* 先占好高度，拿到版本号时布局不跳；其他平台的主题下标出来 */}
           <div className="h-4 text-[11px] leading-4 text-muted tabular-nums">
-            {site !== 'bili' && <span className="font-medium text-bili-dark dark:text-bili">{siteName(site, t)} · </span>}
+            {site !== 'bili' && <span className="font-medium text-accent-ink">{siteName(site, t)} · </span>}
             {version && `v${version}`}
           </div>
         </div>

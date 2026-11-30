@@ -100,7 +100,7 @@ export default {
   kindUploader: 'Uploader',
   kindShortLink: 'b23.tv short link',
   emptyTitle: 'Copy a Bilibili link, then come back and paste it here',
-  emptyHint: 'The clipboard is checked automatically when you open the app or switch back to it. You can also press {key} to paste into the box above.',
+  emptyHint: 'Press {key} to paste the link into the field above.',
   search: 'Search titles, collections, BV IDs',
   pauseAll: 'Pause all',
   resumeAll: 'Resume all',

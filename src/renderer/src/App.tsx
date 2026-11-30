@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { SITES } from '@shared/site'
 import type { Site } from '@shared/types'
 import { CloseDialog } from './components/CloseDialog'
@@ -13,11 +13,12 @@ import { Sidebar } from './components/Sidebar'
 import { SubscriptionsPage } from './components/SubscriptionsPage'
 import { TaskList } from './components/TaskList'
 import { UpdateDialog } from './components/UpdateDialog'
+import { PageHeader } from './components/ui'
 import { UrlInput } from './components/UrlInput'
 import { YtLoginDialog } from './components/YtAccounts'
 import { YtSelectionDialog } from './components/YtSelectionDialog'
 import { YtUrlInput } from './components/YtUrlInput'
-import { applyLanguage } from './i18n'
+import { applyLanguage, useT } from './i18n'
 import { isSettingsShortcut, isSiteShortcut } from './platform'
 import { resultId } from './selection'
 import { nextSite } from './sites'
@@ -27,6 +28,8 @@ const URL_INPUTS: Record<Site, () => ReactNode> = { bili: UrlInput, youtube: YtU
 
 export default function App() {
   const s = useStore()
+  const t = useT()
+  const workspace = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const { set } = useStore.getState()
@@ -80,9 +83,13 @@ export default function App() {
   }, [])
 
   const site = s.settings?.uiSite ?? 'bili'
-  // 平台主题：配色由 <html data-brand> 切换（index.css），组件不用管
-  useEffect(() => {
-    document.documentElement.dataset.brand = site
+  useLayoutEffect(() => {
+    const { dataset } = document.documentElement
+    const previous = dataset.brand
+    dataset.brand = site
+    if (!previous || previous === site || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const animation = workspace.current?.animate?.([{ opacity: 0.86 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
+    return () => animation?.cancel()
   }, [site])
   // 第一次切到 YouTube 时自动准备组件（下载 yt-dlp），进度显示在输入框下面
   const engineMissing = s.ytEngine?.state === 'missing'
@@ -94,20 +101,23 @@ export default function App() {
   if (!s.settings || !s.lang) return null
 
   return (
-    <div className="flex h-full">
+    <div className="app-shell flex h-full">
       <Sidebar />
-      <main className="flex min-w-0 flex-1 flex-col border-l border-black/10 bg-canvas dark:border-black/40">
+      <main ref={workspace} className="app-workspace flex min-w-0 flex-1 flex-col">
         {/* 下载页一直挂着：切到别的页面再回来，输入框内容和剪贴板检测都还在 */}
         <div className={s.view === 'downloads' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          {/* 各平台的输入框都一直挂着，切换后输入的内容、剪贴板检测都还在 */}
-          {SITES.map((x) => {
-            const Input = URL_INPUTS[x]
-            return (
-              <div key={x} className={site === x ? 'contents' : 'hidden'}>
-                <Input />
-              </div>
-            )
-          })}
+          <div className="link-panel shrink-0">
+            <PageHeader title={t('sidebar.downloads')} />
+            {/* 各平台的输入框留在原位，切换后继续保留输入内容和剪贴板检测 */}
+            {SITES.map((x) => {
+              const Input = URL_INPUTS[x]
+              return (
+                <div key={x} className={site === x ? 'contents' : 'hidden'}>
+                  <Input />
+                </div>
+              )
+            })}
+          </div>
           <TaskList />
         </div>
         {s.view === 'subs' && <SubscriptionsPage />}

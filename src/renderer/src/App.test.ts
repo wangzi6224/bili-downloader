@@ -146,6 +146,22 @@ describe('平台主题', () => {
     expect(mocked('DyUrlInput')?.parentElement?.className).toBe('contents')
     expect(brand()).toBe('douyin')
   })
+
+  it('平台切换使用短淡变，开启减少动态效果后立即更新', async () => {
+    await render('bili')
+    const cancel = vi.fn()
+    const animate = vi.fn(() => ({ cancel }))
+    Object.defineProperty(m.container.querySelector('main'), 'animate', { value: animate })
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
+    await act(async () => useStore.setState({ settings: settings('youtube') }))
+    expect(animate).toHaveBeenCalledExactlyOnceWith([{ opacity: 0.86 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' })
+
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    await act(async () => useStore.setState({ settings: settings('douyin') }))
+    expect(animate).toHaveBeenCalledOnce()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(brand()).toBe('douyin')
+  })
 })
 
 describe('YouTube 组件', () => {

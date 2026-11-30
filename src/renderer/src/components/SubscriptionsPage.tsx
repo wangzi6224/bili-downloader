@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Clock, Download, Folder, Loader2, LogIn, Ref
 import { siteOf } from '@shared/site'
 import type { AccountSource, AccountSourceCategory, Site, SourceDownloadChoice, SourceDownloadPlan, SourceRef, Subscription } from '@shared/types'
 import { t, type Key } from '@shared/i18n'
-import { checkedAgo, thumb } from '../format'
+import { checkedAgo } from '../format'
 import { useT } from '../i18n'
 import { currentDyAccount } from '../dyView'
 import { SITE_TEXT } from '../sites'
@@ -13,7 +13,7 @@ import { currentYtAccount } from '../ytView'
 import { pausedReason } from '../subscriptionStatus'
 import { useLazyNextPage } from '../useLazyNextPage'
 import { AccountOrigin } from './AccountOrigin'
-import { Banner, Button, EmptyState, IconButton, Input, Modal, ModalFooter, ModalHeader, PageHeader, Segmented, Select, STROKE, Switch } from './ui'
+import { Banner, Button, EmptyState, IconButton, Input, MediaCover, Modal, ModalFooter, ModalHeader, PageHeader, Segmented, Select, Switch } from './ui'
 
 /** 检查间隔的选项。文案在调用时取，切换语言后跟着变 */
 export const intervals = (): { min: number; label: string }[] => [
@@ -32,7 +32,7 @@ function YtMyLists() {
   const set = useStore((s) => s.set)
   if (!account) {
     return (
-      <div className="px-8">
+      <div className="workspace-gutter">
         <EmptyState icon={LogIn} title={t('ytUi.sidebarLogin')}>
           {t('ytUi.myListsHint')}
           <div className="mt-3">
@@ -49,7 +49,7 @@ function YtMyLists() {
     { label: t('ytUi.watchHistory'), input: 'https://www.youtube.com/feed/history' }
   ]
   return (
-    <div className="px-8 pb-8">
+    <div className="workspace-gutter pb-8">
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">
         {lists.map((l) => (
           <button
@@ -86,19 +86,19 @@ export function SubscriptionsPage() {
           ? t('subs.subtitle')
           : site === 'youtube' ? ytAccount?.name : site === 'douyin' ? dyAccount?.name : auth?.loggedIn && auth.user.uname}
       />
-      <div className="px-8 pb-4">
+      <div className="workspace-gutter pb-4">
         <Segmented value={tab} onChange={setTab} options={[
           { value: 'local', label: t('subs.local') },
           { value: 'account', label: t(SITE_TEXT[site].accountTab) }
         ]} />
       </div>
       {quick.pending && (
-        <div role="status" className="px-8 pb-3">
+        <div role="status" className="workspace-gutter pb-3">
           <Banner icon={Loader2} spin>{t('subs.quickPreparing', { title: quick.pending })}</Banner>
         </div>
       )}
       {quick.feedback && (
-        <div role="status" className="px-8 pb-3">
+        <div role="status" className="workspace-gutter pb-3">
           <Banner tone={quick.feedback.tone} onClose={quick.dismiss}>{quick.feedback.message}</Banner>
         </div>
       )}
@@ -112,7 +112,7 @@ export function SubscriptionsPage() {
       ) : auth?.loggedIn ? (
         <AccountSources key={auth.user.mid} mid={auth.user.mid} quick={quick} />
       ) : (
-        <div className="px-8">
+        <div className="workspace-gutter">
           {auth === null ? (
             <LoadingSources />
           ) : (
@@ -247,7 +247,7 @@ function LoadingSources() {
 function SourceSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const t = useT()
   return (
-    <div className="px-8 pb-3">
+    <div className="workspace-gutter pb-3">
       <Input
         type="search"
         icon={Search}
@@ -296,7 +296,7 @@ function LocalSubscriptions({ quick, site }: { quick: QuickDownload; site: Site 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SourceSearch value={search} onChange={setSearch} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
+      <div className="workspace-gutter min-h-0 flex-1 overflow-y-auto pb-8">
         {error && <SourceError message={error} retry={() => { setError(null); setAttempt(attempt + 1) }} />}
         {failed && <SourceError message={failed.message} retry={() => void open(failed.source, failed.key)} />}
         {subs === null && !error && <LoadingSources />}
@@ -309,7 +309,7 @@ function LocalSubscriptions({ quick, site }: { quick: QuickDownload; site: Site 
         {!!visible?.length && (
           <div className="divide-y divide-line rounded-xl border border-line bg-surface">
             {visible.map((s) => (
-              <div key={s.id} className="group flex items-center gap-4 px-4 py-3">
+              <div key={s.id} className="media-row group">
                 <Switch
                   checked={s.enabled}
                   label={s.enabled ? t('subs.enabled') : t('subs.disabled')}
@@ -324,7 +324,7 @@ function LocalSubscriptions({ quick, site }: { quick: QuickDownload; site: Site 
                     className={`flex max-w-full items-center gap-1.5 rounded text-left text-[13px] font-medium hover:text-bili-dark dark:hover:text-bili ${s.enabled ? '' : 'text-muted'}`}
                     onClick={() => void (site === 'bili' ? open({ type: 'subscription', id: s.id }, s.id) : reopenOnSite[site]({ input: s.input }))}
                   >
-                    <span className="truncate">{s.title}</span>
+                    <span className="media-title line-clamp-2">{s.title}</span>
                     {pending === s.id
                       ? <Loader2 size={13} className="shrink-0 animate-spin" />
                       : <ChevronRight size={13} className="shrink-0 text-subtle" />}
@@ -401,7 +401,7 @@ function AccountSources({ mid, quick }: { mid: number; quick: QuickDownload }) {
   const [category, setCategory] = useState<AccountSourceCategory | 'watchlater'>('anime')
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="overflow-x-auto px-8 pb-3">
+      <div className="workspace-gutter overflow-x-auto pb-3">
         <Segmented
           size="sm"
           value={category}
@@ -466,7 +466,7 @@ function AccountSourceList({ mid, category, quick }: { mid: number; category: Ac
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {category !== 'watchlater' && <SourceSearch value={search} onChange={setSearch} />}
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
+      <div className="workspace-gutter min-h-0 flex-1 overflow-y-auto pb-8">
         {failed && <SourceError message={failed.message} retry={() => void open(failed.source, failed.key)} />}
         {error && <SourceError message={error} retry={() => void load(page + 1)} />}
         {!rows.length && !loading && !hasMore && !error && (
@@ -480,7 +480,7 @@ function AccountSourceList({ mid, category, quick }: { mid: number; category: Ac
               return (
                 <div
                   key={key}
-                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 60px' }}
+                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 70px' }}
                   className="flex items-center gap-2 pr-3 first:rounded-t-xl last:rounded-b-xl hover:bg-hover"
                 >
                   <button
@@ -490,12 +490,8 @@ function AccountSourceList({ mid, category, quick }: { mid: number; category: Ac
                     onClick={() => void open(source, key)}
                     className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left text-[13px] font-medium"
                   >
-                    <span className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-track text-muted">
-                      {cover
-                        ? <img src={thumb(cover, 120)} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-full w-full object-cover" />
-                        : <Icon size={17} strokeWidth={STROKE} />}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
+                    <MediaCover cover={cover} compact fallbackIcon={Icon} />
+                    <span className="media-title min-w-0 flex-1 line-clamp-2" title={title}>{title}</span>
                     {pending === key
                       ? <Loader2 size={15} className="shrink-0 animate-spin text-muted" />
                       : <ChevronRight size={15} className="shrink-0 text-subtle" />}

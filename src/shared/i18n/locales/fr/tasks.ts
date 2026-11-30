@@ -99,8 +99,7 @@ export default {
   kindUploader: 'Créateur',
   kindShortLink: 'Lien court b23.tv',
   emptyTitle: 'Copiez un lien Bilibili, puis revenez ici pour le coller',
-  emptyHint:
-    'Le presse-papiers est vérifié automatiquement à l’ouverture de l’application ou au retour dans la fenêtre ; vous pouvez aussi appuyer sur {key} pour coller dans le champ ci-dessus.',
+  emptyHint: 'Appuyez sur {key} pour coller le lien dans le champ ci-dessus.',
   search: 'Rechercher un titre, une collection, un BV',
   pauseAll: 'Tout mettre en pause',
   resumeAll: 'Tout reprendre',

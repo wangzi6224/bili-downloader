@@ -34,7 +34,7 @@ import { SITE_TEXT } from '../sites'
 import { isVideoTask } from '@shared/watermark'
 import type { AiModelStatus, PowerMode, TaskInfo, TaskStatus, WatermarkSpeed } from '@shared/types'
 import { modelPct, modelText, WATERMARK_MODES, watermarkModeHint } from '../aiRefine'
-import { fmtSpeed, thumb } from '../format'
+import { fmtSpeed } from '../format'
 import { useT } from '../i18n'
 import { WatermarkOff } from '../icons'
 import { api, sysText, updateSettings, useSite, useStore, verifyDouyin } from '../store'
@@ -65,6 +65,7 @@ import {
   EmptyState,
   IconButton,
   Input,
+  MediaCover,
   MenuItem,
   MenuLabel,
   Modal,
@@ -79,7 +80,7 @@ const SKY = 'text-sky-600 dark:text-sky-400'
 const STATUS: Record<TaskStatus, { label: Key; color: string; icon: LucideIcon; spin?: boolean }> = {
   queued: { label: 'tasks.statusQueued', color: 'text-muted', icon: Clock },
   fetching: { label: 'tasks.statusFetching', color: SKY, icon: Loader2, spin: true },
-  downloading: { label: 'tasks.statusDownloading', color: 'text-bili', icon: ArrowDown },
+  downloading: { label: 'tasks.statusDownloading', color: 'text-accent-ink', icon: ArrowDown },
   merging: { label: 'tasks.statusMerging', color: SKY, icon: Loader2, spin: true },
   extras: { label: 'tasks.statusExtras', color: SKY, icon: Loader2, spin: true },
   processing: { label: 'tasks.statusProcessing', color: SKY, icon: Loader2, spin: true },
@@ -122,7 +123,7 @@ function TitleLink({ href, children }: { href?: string; children: ReactNode }) {
   if (!href) return <>{children}</>
   const title = isDyText(href) ? 'dyUi.openInBrowser' : /^https:\/\/(www|music)\.youtube\.com\//.test(href) ? 'ytUi.openInBrowser' : 'tasks.openInBrowser'
   return (
-    <a href={href} target="_blank" rel="noreferrer" title={t(title)} className="hover:text-bili hover:underline">
+    <a href={href} target="_blank" rel="noreferrer" title={t(title)} className="hover:text-accent-ink hover:underline">
       {children}
     </a>
   )
@@ -165,21 +166,18 @@ function TaskRow({ t: task, now, nested = false }: { t: TaskInfo; now: number; n
 
   return (
     <div
-      className="group flex items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-hover"
+      className="media-row group"
       onDoubleClick={(e) => !fromControl(e) && task.status === 'done' && task.outputPath && api.showInFolder(task.outputPath)}
     >
-      <div className="relative h-[54px] w-24 shrink-0 overflow-hidden rounded-lg bg-track ring-1 ring-line">
-        {task.item.cover && (
-          <img src={thumb(task.item.cover, 192)} referrerPolicy="no-referrer" className="h-full w-full object-cover" alt="" />
-        )}
+      <MediaCover cover={task.item.cover} compact={nested}>
         {task.status === 'done' && (
           <span className="absolute right-1 bottom-1 flex h-4 w-4 items-center justify-center rounded-full bg-green-500 text-white shadow-sm">
             <Check size={11} strokeWidth={3} />
           </span>
         )}
-      </div>
+      </MediaCover>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">
+        <div className="media-title line-clamp-2">
           <TitleLink href={siteItemUrl(task.item) ?? itemUrl(task.item)}>{task.title}</TitleLink>
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted" title={task.relBase}>
@@ -201,17 +199,17 @@ function TaskRow({ t: task, now, nested = false }: { t: TaskInfo; now: number; n
           </div>
         )}
       </div>
-      <div className="w-32 shrink-0 text-right text-xs">
-        <div className={`inline-flex items-center gap-1 font-medium ${s.color}`}>
-          <s.icon size={13} strokeWidth={2} className={s.spin ? 'animate-spin' : ''} />
+      <div className="queue-status shrink-0 text-right text-xs">
+        <div className={`inline-flex max-w-full flex-wrap items-center justify-end gap-x-1 gap-y-0.5 font-medium ${s.color}`}>
+          <s.icon size={13} strokeWidth={2} className={s.spin ? 'shrink-0 animate-spin' : 'shrink-0'} />
           {t(s.label)}
           {(task.status === 'downloading' || task.processing?.stage === 'encode') && (
             <span className="tabular-nums">{pct.toFixed(0)}%</span>
           )}
         </div>
-        <div className="mt-0.5 truncate text-muted tabular-nums">{detail}</div>
+        <div className="mt-0.5 truncate text-muted tabular-nums" title={detail}>{detail}</div>
       </div>
-      <div className="flex w-[132px] shrink-0 items-center justify-end gap-0.5">
+      <div className="queue-actions flex shrink-0 items-center justify-end gap-0.5">
         {/* 次要操作悬停时才出现，避免满屏按钮 */}
         <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           {(task.status === 'error' || task.status === 'paused') && (
@@ -284,28 +282,20 @@ function GroupRow({
   return (
     <div>
       <div
-        className="group flex items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-hover"
+        className="media-row group"
         onClick={(e) => !fromControl(e) && onToggle()}
       >
         {/* 叠起来的卡片，表示这是一组 */}
-        <div className="relative h-[54px] w-24 shrink-0">
-          <div className="absolute inset-x-2 -top-1 h-full rounded-lg bg-track ring-1 ring-line" />
-          <div className="absolute inset-0 overflow-hidden rounded-lg bg-track ring-1 ring-line">
-            {(first.seriesCover || first.item.cover) && (
-              <img
-                src={thumb((first.seriesCover || first.item.cover)!, 192)}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-                alt=""
-              />
-            )}
+        <div className="relative shrink-0">
+          <div className="absolute inset-x-2 inset-y-0 -translate-y-1 rounded-lg bg-track ring-1 ring-line" />
+          <MediaCover cover={first.seriesCover || first.item.cover}>
             <span className="absolute right-1 bottom-1 rounded bg-black/65 px-1 text-[10px] leading-4 font-medium text-white tabular-nums">
               {tasks.length}
             </span>
-          </div>
+          </MediaCover>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1 text-[13px] font-medium">
+          <div className="flex min-w-0 items-start gap-1">
             <button
               type="button"
               aria-label={open ? t('tasks.collapse') : t('tasks.expand')}
@@ -315,7 +305,7 @@ function GroupRow({
             >
               <ChevronRight size={15} strokeWidth={STROKE} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
             </button>
-            <span className="truncate">
+            <span className="media-title line-clamp-2">
               <TitleLink href={first.meta?.url}>{first.groupTitle}</TitleLink>
             </span>
           </div>
@@ -327,15 +317,15 @@ function GroupRow({
           </div>
           {status !== 'done' && <Progress value={pct} muted={status !== 'downloading'} className="mt-2" />}
         </div>
-        <div className="w-32 shrink-0 text-right text-xs">
-          <div className={`inline-flex items-center gap-1 font-medium ${s.color}`}>
-            <s.icon size={13} strokeWidth={2} className={s.spin ? 'animate-spin' : ''} />
+        <div className="queue-status shrink-0 text-right text-xs">
+          <div className={`inline-flex max-w-full flex-wrap items-center justify-end gap-x-1 gap-y-0.5 font-medium ${s.color}`}>
+            <s.icon size={13} strokeWidth={2} className={s.spin ? 'shrink-0 animate-spin' : 'shrink-0'} />
             {label}
             {status === 'downloading' && <span className="tabular-nums">{pct.toFixed(0)}%</span>}
           </div>
-          <div className="mt-0.5 truncate text-muted tabular-nums">{detail}</div>
+          <div className="mt-0.5 truncate text-muted tabular-nums" title={detail}>{detail}</div>
         </div>
-        <div className="flex w-[132px] shrink-0 items-center justify-end gap-0.5">
+        <div className="queue-actions flex shrink-0 items-center justify-end gap-0.5">
           <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             {allSettled && <IconButton icon={X} label={t('tasks.removeGroup')} onClick={() => removeTasks(ids, false)} />}
             <IconButton
@@ -542,9 +532,9 @@ function StatusBar({ tasks }: { tasks: TaskInfo[] }) {
   const { speed, running, queued, done } = statusCounts(tasks)
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-4 border-t border-line px-6 text-xs text-muted tabular-nums">
+    <div className="workspace-gutter flex min-h-10 shrink-0 items-center gap-3 rounded-b-[14px] border-t border-line bg-surface/55 text-xs text-muted tabular-nums">
       {running > 0 && (
-        <span className="flex items-center gap-1 font-medium text-bili">
+        <span className="flex shrink-0 items-center gap-1 font-medium text-accent-ink">
           <ArrowDown size={13} strokeWidth={2.25} />
           {fmtSpeed(speed)}
         </span>
@@ -603,43 +593,44 @@ export function TaskList() {
 
   if (!tasks.length) {
     return (
-      <div className="min-h-0 flex-1">
-        <EmptyState art={<Logo size={64} className="mb-3 drop-shadow-md" />} title={t(SITE_TEXT[site].emptyTitle)}>
-          <div>{t(SITE_TEXT[site].emptyHint, { key: sysText.pasteKey })}</div>
-          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-            {SITE_TEXT[site].kinds.map((k) => (
-              <Badge key={k}>{t(k)}</Badge>
-            ))}
-          </div>
-        </EmptyState>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-auto">
+          <EmptyState art={<Logo size={48} className="mb-2" />} title={t(SITE_TEXT[site].emptyTitle)}>
+            {t(SITE_TEXT[site].emptyHint, { key: sysText.pasteKey })}
+          </EmptyState>
+        </div>
+        <StatusBar tasks={tasks} />
       </div>
     )
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 px-6 pt-4 pb-2">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={TABS.map((x) => ({ value: x.value, label: x.label, count: tasks.filter(x.match).length }))}
-        />
-        <Input
-          icon={Search}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t(SITE_TEXT[site].searchTasks)}
-          className="w-48"
-        />
-        <div className="flex-1" />
-        {/* 总开关改的是 B站的默认下载选项，自动识别的也只是 B站水印 */}
-        {site === 'bili' && <WatermarkMenu />}
-        <PowerMenu running={running} />
-        <IconButton icon={Pause} label={t('tasks.pauseAll')} disabled={!canPause} onClick={() => api.download.pauseMany(tasks.filter(pausable).map((task) => task.id))} />
-        <IconButton icon={Play} label={t('tasks.resumeAll')} disabled={!canResume} onClick={() => api.download.resumeMany(tasks.filter(resumable).map((task) => task.id))} />
-        <IconButton icon={ListX} label={t('tasks.clearFinished')} disabled={!finished} onClick={() => setClearing(true)} />
+      <div className="workspace-gutter flex shrink-0 flex-wrap items-center gap-2 pt-3 pb-1.5">
+        <div className="flex min-w-0 max-w-full flex-[1_1_26rem] flex-wrap items-center gap-2">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((x) => ({ value: x.value, label: x.label, count: tasks.filter(x.match).length }))}
+          />
+          <Input
+            icon={Search}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t(SITE_TEXT[site].searchTasks)}
+            className="min-w-32 max-w-52 flex-1"
+          />
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {/* 总开关改的是 B站的默认下载选项，自动识别的也只是 B站水印 */}
+          {site === 'bili' && <WatermarkMenu />}
+          <PowerMenu running={running} />
+          <IconButton icon={Pause} label={t('tasks.pauseAll')} disabled={!canPause} onClick={() => api.download.pauseMany(tasks.filter(pausable).map((task) => task.id))} />
+          <IconButton icon={Play} label={t('tasks.resumeAll')} disabled={!canResume} onClick={() => api.download.resumeMany(tasks.filter(resumable).map((task) => task.id))} />
+          <IconButton icon={ListX} label={t('tasks.clearFinished')} disabled={!finished} onClick={() => setClearing(true)} />
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[max(8px,calc(var(--workspace-gutter)-12px))] pb-3">
         {entries.length ? (
           entries.map((e) =>
             e.type === 'task' ? (

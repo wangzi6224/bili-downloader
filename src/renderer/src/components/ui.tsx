@@ -8,7 +8,8 @@ import {
   type ReactNode,
   type SelectHTMLAttributes
 } from 'react'
-import { ChevronDown, CircleAlert, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react'
+import { ChevronDown, CircleAlert, Image, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react'
+import { thumb } from '../format'
 import { useT } from '../i18n'
 
 /** 图标统一用这个线宽 */
@@ -16,13 +17,13 @@ export const STROKE = 1.75
 
 /** 输入框、下拉框、多行文本共用的外观 */
 export const fieldCls =
-  'rounded-lg border border-line-strong bg-field text-fg outline-none transition-[border-color,box-shadow] placeholder:text-subtle focus:border-bili focus:ring-3 focus:ring-bili/15 disabled:opacity-50'
+  'rounded-[10px] border border-line-strong bg-field text-fg outline-none transition-[border-color,box-shadow] placeholder:text-subtle focus:border-accent-ink focus:ring-2 focus:ring-accent-ink/20 disabled:opacity-50'
 
 type Size = 'sm' | 'md' | 'lg'
 
 const BUTTON_VARIANT = {
-  primary: 'bg-bili text-white shadow-sm shadow-bili/30 hover:bg-bili-dark',
-  default: 'border border-line-strong bg-elevated text-fg shadow-xs hover:bg-hover',
+  primary: 'bg-accent-fill text-white shadow-xs hover:bg-[color-mix(in_srgb,var(--accent-fill),black_12%)]',
+  default: 'border border-line-strong bg-elevated text-fg shadow-xs hover:bg-surface',
   ghost: 'text-muted hover:bg-hover hover:text-fg',
   danger: 'text-red-600 hover:bg-red-500/10 dark:text-red-400'
 }
@@ -48,7 +49,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${BUTTON_VARIANT[variant]} ${BUTTON_SIZE[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-[10px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${BUTTON_VARIANT[variant]} ${BUTTON_SIZE[size]} ${className}`}
       {...props}
     >
       {Icon && <Icon size={size === 'sm' ? 14 : 16} strokeWidth={STROKE} className="shrink-0" />}
@@ -84,7 +85,7 @@ export function IconButton({
       type="button"
       title={label}
       aria-label={label}
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${box} ${look} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${box} ${look} ${className}`}
       {...props}
     >
       <Icon size={size === 'lg' ? 18 : 16} strokeWidth={STROKE} />
@@ -158,7 +159,7 @@ export function Switch({
       title={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${checked ? 'bg-bili' : 'bg-black/12 dark:bg-white/18'}`}
+      className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${checked ? 'bg-accent-fill' : 'bg-black/12 dark:bg-white/18'}`}
     >
       <span
         className={`inline-block h-[18px] w-[18px] rounded-full bg-white shadow-sm shadow-black/20 transition-transform ${checked ? 'translate-x-[18px]' : 'translate-x-[2px]'}`}
@@ -185,7 +186,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div
-      className={`${fill ? 'grid' : 'inline-flex'} gap-0.5 rounded-lg bg-track p-0.5 ${disabled ? 'opacity-40' : ''}`}
+      className={`${fill ? 'grid' : 'inline-flex'} min-w-0 max-w-full gap-0.5 rounded-[10px] bg-track p-[3px] ${disabled ? 'opacity-40' : ''}`}
       style={fill ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
     >
       {options.map(({ value: v, label, hint, icon: Icon, count }) => (
@@ -209,7 +210,7 @@ export function Segmented<T extends string>({
 
 const BADGE_TONE = {
   neutral: 'bg-track text-muted',
-  brand: 'bg-bili/12 text-bili-dark dark:text-bili',
+  brand: 'bg-bili/12 text-accent-ink',
   success: 'bg-green-500/12 text-green-700 dark:text-green-400',
   warn: 'bg-amber-500/14 text-amber-700 dark:text-amber-400',
   danger: 'bg-red-500/12 text-red-600 dark:text-red-400',
@@ -244,10 +245,30 @@ export function Progress({ value, muted = false, className = '' }: { value: numb
   return (
     <div className={`h-1 overflow-hidden rounded-full bg-track ${className}`}>
       <div
-        className={`h-full rounded-full transition-[width] duration-500 ease-out ${muted ? 'bg-subtle' : 'bg-linear-to-r from-bili-light to-bili'}`}
+        className={`h-full rounded-full transition-[width] duration-300 ease-out ${muted ? 'bg-subtle' : 'bg-accent-ink'}`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
+  )
+}
+
+export function MediaCover({ cover, compact = false, fallbackIcon: Icon = Image, children }: {
+  cover?: string
+  compact?: boolean
+  fallbackIcon?: LucideIcon
+  children?: ReactNode
+}) {
+  const src = thumb(cover, compact ? 192 : 256)
+  const [failedSrc, setFailedSrc] = useState<string>()
+  return (
+    <span className={`media-cover relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-track ring-1 ring-line ${compact ? 'media-cover--compact' : ''}`}>
+      {src && src !== failedSrc ? (
+        <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <Icon size={compact ? 17 : 20} strokeWidth={STROKE} className="text-subtle" aria-hidden="true" />
+      )}
+      {children}
+    </span>
   )
 }
 
@@ -352,8 +373,8 @@ export function EmptyState({
             <Icon size={22} strokeWidth={STROKE} />
           </div>
         ))}
-      <div className="text-sm font-medium text-fg">{title}</div>
-      {children && <div className="max-w-sm text-xs leading-relaxed text-muted">{children}</div>}
+      <div className="text-base font-semibold tracking-tight text-fg">{title}</div>
+      {children && <div className="max-w-sm text-[13px] leading-relaxed text-muted">{children}</div>}
     </div>
   )
 }
@@ -406,11 +427,13 @@ export function Banner({
 export function Modal({
   onClose,
   children,
-  className = 'max-w-lg'
+  className = 'max-w-lg',
+  label
 }: {
   onClose?: () => void
   children: ReactNode
   className?: string
+  label?: string
 }) {
   useEffect(() => {
     if (!onClose) return
@@ -423,11 +446,13 @@ export function Modal({
 
   return (
     <div
-      className="no-drag animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-6 backdrop-blur-[3px] dark:bg-black/50"
+      className="modal-scrim no-drag animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-5 backdrop-blur-[3px] dark:bg-black/55"
       onMouseDown={onClose}
     >
       <div
-        className={`animate-pop w-full overflow-hidden rounded-2xl border border-line bg-elevated shadow-2xl shadow-black/25 ${className}`}
+        role="dialog"
+        aria-label={label}
+        className={`animate-pop w-full overflow-hidden rounded-[20px] border border-line-strong bg-elevated shadow-2xl shadow-black/25 ${className}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {children}
@@ -452,12 +477,12 @@ export function ModalHeader({
   return (
     <div className="flex items-start gap-3 px-6 pt-5">
       {Icon && (
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bili/12 text-bili">
+        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bili/12 text-accent-ink">
           <Icon size={18} strokeWidth={STROKE} />
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <div className="text-base font-semibold">{title}</div>
+        <div className="text-lg font-semibold tracking-tight">{title}</div>
         {subtitle && <div className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</div>}
       </div>
       {onClose && <IconButton icon={X} label={t('common.close')} size="sm" onClick={onClose} className="-mr-2" />}
@@ -473,8 +498,8 @@ export function ModalFooter({ children }: { children: ReactNode }) {
 export function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section>
-      {title && <div className="mb-1.5 px-1 text-xs font-medium text-muted">{title}</div>}
-      <div className="divide-y divide-line rounded-xl border border-line bg-surface">{children}</div>
+      {title && <h2 className="mb-2 px-1 text-[13px] font-semibold text-fg">{title}</h2>}
+      <div className="divide-y divide-line rounded-[14px] border border-line bg-surface">{children}</div>
     </section>
   )
 }
@@ -492,7 +517,7 @@ export function Row({
   children: ReactNode
 }) {
   const text = (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-[min(10rem,100%)] flex-1">
       <div className="text-[13px] text-fg">{label}</div>
       {hint && <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div>}
     </div>
@@ -506,9 +531,9 @@ export function Row({
     )
   }
   return (
-    <div className="flex items-center gap-6 px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       {text}
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      <div className="flex min-w-0 max-w-full items-center gap-2">{children}</div>
     </div>
   )
 }
@@ -516,13 +541,13 @@ export function Row({
 /** 页面标题栏：同时是窗口的拖拽区 */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="drag flex shrink-0 items-end gap-4 px-8 pt-6 pb-4 mac:pt-8">
+    <header className="workspace-gutter drag flex shrink-0 flex-wrap items-end gap-3 pt-6 pb-4">
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <div className="mt-1 text-[13px] leading-relaxed text-muted">{subtitle}</div>}
       </div>
-      {actions && <div className="no-drag flex items-center gap-2">{actions}</div>}
-    </div>
+      {actions && <div className="no-drag flex min-w-0 max-w-full items-center gap-2">{actions}</div>}
+    </header>
   )
 }
 

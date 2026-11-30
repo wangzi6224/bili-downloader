@@ -86,7 +86,7 @@ export default {
   kindUploader: '업로더',
   kindShortLink: 'b23.tv 단축 링크',
   emptyTitle: '빌리빌리 링크를 복사해 여기에 붙여넣으세요',
-  emptyHint: '앱을 열거나 창으로 돌아오면 클립보드를 자동으로 감지합니다. {key}를 눌러 위쪽 입력란에 바로 붙여넣을 수도 있습니다.',
+  emptyHint: '{key}를 눌러 위쪽 입력란에 링크를 붙여넣으세요.',
   search: '제목, 컬렉션, BV 번호 검색',
   pauseAll: '모두 일시 정지',
   resumeAll: '모두 계속',

@@ -87,7 +87,7 @@ export default {
   kindUploader: '投稿者',
   kindShortLink: 'b23.tv 短縮リンク',
   emptyTitle: 'ビリビリのリンクをコピーして、ここに貼り付け',
-  emptyHint: 'アプリを開いたときやウィンドウに戻ったときにクリップボードを自動で検出します。{key} で上の入力欄に直接貼り付けることもできます。',
+  emptyHint: '{key} を押すと、上の入力欄にリンクを貼り付けられます。',
   search: 'タイトル、コレクション、BV 番号を検索',
   pauseAll: 'すべて一時停止',
   resumeAll: 'すべて再開',

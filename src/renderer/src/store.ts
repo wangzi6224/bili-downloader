@@ -1,4 +1,3 @@
-import { flushSync } from 'react-dom'
 import { create } from 'zustand'
 import { t, type Lang } from '@shared/i18n'
 import type {
@@ -201,65 +200,12 @@ export const parseBatch = (inputs: string[]): Promise<void> => runParse(() => ap
 /** 界面当前显示的平台 */
 export const useSite = (): Site => useStore((s) => s.settings?.uiSite ?? 'bili')
 
-/**
- * 一键切换平台：只改界面，下载队列、账号、两边各自的解析结果都不动。
- * from 是切换按钮的中心（视口坐标）：支持 View Transitions 时整个界面从那里圆形展开成另一个平台
- */
-export function switchSite(site: Site, from?: { x: number; y: number }): Promise<void> {
+/** 先切换平台，再把当前选择保存到主进程。 */
+export function switchSite(site: Site): Promise<void> {
   const { settings, set } = useStore.getState()
   if (!settings || settings.uiSite === site) return Promise.resolve()
-  let saved: Promise<void> | undefined
-  // 本地先切过去、再保存：放在一起做，动画回调推迟执行时两边也不会错开；用当时最新的设置，免得盖掉期间别处的修改
-  const apply = (): void => {
-    const latest = useStore.getState().settings ?? settings
-    const next = { ...latest, uiSite: site }
-    if (typeof document === 'undefined') set({ settings: next })
-    else {
-      flushSync(() => set({ settings: next }))
-      document.documentElement.dataset.brand = site
-    }
-    saved = updateSettings({ uiSite: site })
-  }
-  if (!canAnimateSwitch()) {
-    apply()
-    return saved!
-  }
-  const root = document.documentElement
-  if (from) {
-    root.style.setProperty('--vt-x', `${from.x}px`)
-    root.style.setProperty('--vt-y', `${from.y}px`)
-    // 圆要盖住离按钮最远的那个角
-    const r = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y))
-    root.style.setProperty('--vt-r', `${Math.ceil(r)}px`)
-  }
-  // 展开期间新界面直接用最终配色，不再做颜色渐变
-  root.classList.add('vt-site')
-  let transition: ViewTransition
-  try {
-    transition = document.startViewTransition(apply)
-  } catch {
-    root.classList.remove('vt-site')
-    apply()
-    return saved!
-  }
-  void transition.finished.finally(() => root.classList.remove('vt-site')).catch(() => undefined)
-  // 回调出错（没执行完）时直接切换，保证一定会切过去
-  return transition.updateCallbackDone.then(
-    () => saved!,
-    () => {
-      if (!saved) apply()
-      return saved!
-    }
-  )
-}
-
-/** 支持 View Transitions、窗口可见、系统没开“减弱动态效果”时才做切换动画 */
-export function canAnimateSwitch(): boolean {
-  return typeof document !== 'undefined'
-    && typeof document.startViewTransition === 'function'
-    // 窗口在后台时浏览器不出新帧，动画回调会一直等着
-    && document.visibilityState === 'visible'
-    && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  set({ settings: { ...settings, uiSite: site } })
+  return updateSettings({ uiSite: site })
 }
 
 let ytRequestId = 0

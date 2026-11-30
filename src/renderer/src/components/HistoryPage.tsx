@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { History, Search, Trash2, X } from 'lucide-react'
 import type { ParseRecord } from '@shared/types'
-import { ago, thumb } from '../format'
+import { ago } from '../format'
 import { useT } from '../i18n'
 import { siteOf } from '@shared/site'
 import { siteName } from '../sites'
 import { api, reopenOnSite, useSite } from '../store'
 import { recordsOfSite } from '../ytView'
 import { AccountOrigin } from './AccountOrigin'
-import { Badge, Button, EmptyState, IconButton, Input, PageHeader } from './ui'
+import { Badge, Button, EmptyState, IconButton, Input, MediaCover, PageHeader } from './ui'
 
 /** 解析记录：方便下次接着下合集里剩下的集 */
 export function HistoryPage() {
@@ -38,7 +38,7 @@ export function HistoryPage() {
         actions={
           records?.length ? (
             <>
-              <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('history.search')} className="w-52" />
+              <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('history.search')} className="w-48 min-w-28" />
               <Button
                 icon={Trash2}
                 variant="ghost"
@@ -54,7 +54,7 @@ export function HistoryPage() {
           ) : null
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[max(8px,calc(var(--workspace-gutter)-12px))] pb-6">
         {records?.length === 0 && (
           <EmptyState icon={History} title={t('history.empty')}>
             {t('history.emptyHint')}
@@ -70,13 +70,11 @@ export function HistoryPage() {
             onKeyDown={(e) => {
               if (e.target === e.currentTarget && e.key === 'Enter') void reopen(r)
             }}
-            className="group flex cursor-pointer items-center gap-4 rounded-xl px-3 py-2.5 transition-colors outline-none hover:bg-hover focus-visible:bg-hover"
+            className="media-row group cursor-pointer"
           >
-            <div className="h-[54px] w-24 shrink-0 overflow-hidden rounded-lg bg-track ring-1 ring-line">
-              {r.cover && <img src={thumb(r.cover, 192)} referrerPolicy="no-referrer" className="h-full w-full object-cover" alt="" />}
-            </div>
+            <MediaCover cover={r.cover} />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium">{r.title}</div>
+              <div className="media-title line-clamp-2" title={r.title}>{r.title}</div>
               <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
                 <Badge>{r.kind === 'youtube' || r.kind === 'douyin' ? siteName(siteOf(r), t) : r.kind === 'pgc' ? t('history.kindPgc') : t('history.kindVideo')}</Badge>
                 <span className="tabular-nums">{t('history.itemCount', { count: r.count })}</span>

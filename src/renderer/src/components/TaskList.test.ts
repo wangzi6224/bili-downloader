@@ -4,13 +4,13 @@ import { act, createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_OPTIONS } from '@shared/options'
 import type { MediaItem, Settings, TaskInfo, TaskStatus } from '@shared/types'
-import { click, findButton, getButton, mount, type Mounted } from './testDom'
+import { click, findButton, getButton, mount, typeInto, type Mounted } from './testDom'
 
 const api = {
   platform: 'darwin',
   showInFolder: vi.fn(),
   settings: { set: vi.fn() },
-  download: { pauseMany: vi.fn(), resumeMany: vi.fn(), remove: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn() },
+  download: { pause: vi.fn(), pauseMany: vi.fn(), resumeMany: vi.fn(), remove: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn() },
   watermark: { aiStatus: vi.fn(), onAiStatus: vi.fn(() => () => {}), speed: vi.fn() }
 }
 Object.defineProperty(window, 'api', { value: api, configurable: true })
@@ -53,7 +53,7 @@ const y5 = yt('y5', 'unsupported')
 
 let m: Mounted
 const text = (): string => m.container.textContent ?? ''
-const titles = (): string[] => [...m.container.querySelectorAll('.truncate.text-\\[13px\\].font-medium')].map((x) => x.textContent ?? '')
+const titles = (): string[] => [...m.container.querySelectorAll('.media-title')].map((x) => x.textContent ?? '')
 
 async function render(site: Settings['uiSite'], tasks: TaskInfo[] = [b1, b2, b3, y1, y2, y3, y4, y5]): Promise<void> {
   useStore.setState({ settings: { ...settings, uiSite: site }, tasks })
@@ -125,6 +125,40 @@ describe('按平台显示', () => {
     await click(getButton(m.container, /保存到 \/Users\/me\/Downloads\/B站/))
     expect(api.showInFolder).toHaveBeenLastCalledWith('/Users/me/Downloads/B站')
   })
+})
+
+it('合集可展开，搜索后行内暂停只作用于命中的单集', async () => {
+  const groupTitle = '纪录片合集'
+  await render('bili', [{ ...b1, groupTitle }, { ...b2, groupTitle }])
+  const toggle = (): HTMLButtonElement => m.container.querySelector('button[aria-expanded]')!
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  await click(toggle())
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  expect(titles()).toEqual([groupTitle, b1.title, b2.title])
+  await click(toggle())
+
+  await typeInto(m.container.querySelector('input')!, b1.title)
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  expect(titles()).toEqual([groupTitle, b1.title])
+  const row = [...m.container.querySelectorAll('.media-row')].find((element) => element.textContent?.includes(b1.title))!
+  expect(row.querySelector('.media-cover--compact')).not.toBeNull()
+  await click(getButton(row, '暂停'))
+  expect(api.download.pause).toHaveBeenCalledExactlyOnceWith(b1.id)
+  expect(api.download.pauseMany).not.toHaveBeenCalled()
+})
+
+it('封面加载失败时保留占位，收到新封面后可以重新加载', async () => {
+  const cover = 'https://i0.hdslb.com/test.jpg'
+  await render('bili', [{ ...b1, item: { ...b1.item, cover } }])
+  const image = m.container.querySelector<HTMLImageElement>('.media-cover img')!
+  expect(image.getAttribute('src')).toBe(`${cover}@256w.webp`)
+  expect(image.getAttribute('loading')).toBe('lazy')
+  await act(async () => image.dispatchEvent(new Event('error')))
+  expect(m.container.querySelector('.media-cover svg')).not.toBeNull()
+
+  const next = 'https://i0.hdslb.com/replacement.jpg'
+  await act(async () => useStore.setState({ tasks: [{ ...b1, item: { ...b1.item, cover: next } }] }))
+  expect(m.container.querySelector('.media-cover img')?.getAttribute('src')).toBe(`${next}@256w.webp`)
 })
 
 describe('去水印总开关', () => {
@@ -201,18 +235,17 @@ describe('批量操作只作用于当前平台', () => {
 })
 
 describe('空状态', () => {
-  it('YouTube 主题下没有 YouTube 任务时显示 YouTube 的说明和链接类型', async () => {
+  it('YouTube 主题下没有 YouTube 任务时显示粘贴提示和该平台下载目录', async () => {
     await render('youtube', [b1, b2])
     expect(text()).toContain('粘贴 YouTube 链接开始下载')
     expect(text()).toContain('复制 YouTube 视频或播放列表的链接，按 ⌘V 粘贴即可解析')
-    for (const kind of ['Shorts', '播放列表', '频道', 'YouTube Music', '直播回放']) expect(text()).toContain(kind)
-    expect(text()).not.toContain('b23.tv')
+    expect(text()).toContain('~/Downloads/YouTube')
   })
 
   it('B站主题下没有 B站任务时显示 B站的说明', async () => {
     await render('bili', [y1])
     expect(text()).toContain('复制 B站链接，回到这里粘贴')
-    expect(text()).toContain('b23.tv 短链')
-    expect(text()).not.toContain('YouTube Music')
+    expect(text()).toContain('按 ⌘V 粘贴到上方的链接输入框。')
+    expect(text()).not.toContain(y1.title)
   })
 })

@@ -98,8 +98,7 @@ export default {
   kindUploader: 'Creator',
   kindShortLink: 'Link breve b23.tv',
   emptyTitle: 'Copia un link di Bilibili e incollalo qui',
-  emptyHint:
-    'Gli appunti vengono controllati automaticamente quando apri l’app o torni alla finestra; puoi anche premere {key} per incollare nel campo qui sopra.',
+  emptyHint: 'Premi {key} per incollare il link nel campo qui sopra.',
   search: 'Cerca per titolo, raccolta o codice BV',
   pauseAll: 'Metti tutto in pausa',
   resumeAll: 'Riprendi tutto',

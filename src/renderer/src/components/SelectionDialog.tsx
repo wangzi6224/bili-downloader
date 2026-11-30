@@ -389,8 +389,8 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
   const lazyCount = all.filter((i) => selected.has(i.key) && i.lazy).length
 
   return (
-    <Modal onClose={close} className="flex h-[86vh] max-w-6xl flex-col">
-      <div className="flex items-center gap-4 border-b border-line px-5 py-4">
+    <Modal onClose={close} label={result.title} className="flex h-[86vh] max-w-6xl flex-col">
+      <div className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
         {result.cover && (
           <img
             src={thumb(result.cover, 240)}
@@ -400,7 +400,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
           />
         )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-semibold">{result.title}</div>
+          <div className="line-clamp-2 text-xl leading-tight font-semibold tracking-tight" title={result.title}>{result.title}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Badge tone="brand">{result.batch ? t('selection.sources', { count: groups.length }) : t(KIND_TEXT[result.kind])}</Badge>
             {result.owner && (
@@ -525,7 +525,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
             {visible.map((g) => (
               <div key={g.id}>
                 {groups.length > 1 && (
-                  <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-elevated/95 px-4 py-1.5 text-xs font-medium text-muted backdrop-blur has-disabled:cursor-default">
+                  <label className="sticky top-0 z-10 flex cursor-pointer items-center gap-2 border-b border-line bg-elevated px-4 py-1.5 text-xs font-medium text-muted has-disabled:cursor-default">
                     <SelectionCheckbox {...selectionSummary(g.items, selected)} onChange={(checked) => setMany(g.items, checked)} />
                     {g.title}
                     <span className="font-normal text-subtle tabular-nums">
@@ -612,7 +612,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
           </div>
         </div>
 
-        <div className="flex w-80 shrink-0 flex-col bg-surface">
+        <div className="flex w-[clamp(17rem,31vw,21rem)] shrink-0 flex-col bg-surface">
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
             {!audioKind && (
               <Section title={t('selection.quality')} dim={opts.output === 'audio'}>
@@ -658,7 +658,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
           </div>
 
           {/* 下载按钮固定在底部，不随选项滚动 */}
-          <div className="border-t border-line bg-elevated p-4">
+          <div className="shrink-0 border-t border-line bg-elevated p-4">
             <div className="mb-3 flex flex-wrap gap-1">
               {summaryTags(audioKind ? { ...opts, output: 'audio' } : opts, info).map((tag) => (
                 <Badge key={tag}>{tag}</Badge>

@@ -178,7 +178,7 @@ export function YtUrlInput() {
   }, [clipboardWatch])
 
   return (
-    <div className="drag shrink-0 px-6 pt-5 pb-1">
+    <div className="workspace-gutter shrink-0 pb-4">
       <div className="no-drag flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Link2 size={18} strokeWidth={STROKE} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-subtle" />
@@ -202,7 +202,7 @@ export function YtUrlInput() {
             onKeyDown={(e) => e.key === 'Enter' && submit(text)}
             placeholder={t('ytUi.placeholder')}
             aria-label={t('ytUi.placeholder')}
-            className="h-11 w-full rounded-xl border border-line-strong bg-field pr-11 pl-11 text-sm text-fg shadow-xs outline-none transition-[border-color,box-shadow] placeholder:text-subtle focus:border-bili focus:ring-4 focus:ring-bili/15"
+            className={`${fieldCls} link-field w-full pr-11 pl-11 text-sm shadow-xs`}
           />
           <button
             type="button"

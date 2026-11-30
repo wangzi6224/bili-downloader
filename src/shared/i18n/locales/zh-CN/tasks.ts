@@ -84,7 +84,7 @@ export default {
   kindUploader: 'UP 主',
   kindShortLink: 'b23.tv 短链',
   emptyTitle: '复制 B站链接，回到这里粘贴',
-  emptyHint: '打开应用或切回窗口时会自动检测剪贴板，也可以直接按 {key} 粘贴到上方输入框。',
+  emptyHint: '按 {key} 粘贴到上方的链接输入框。',
   search: '搜索标题、合集、BV 号',
   pauseAll: '全部暂停',
   resumeAll: '全部继续',

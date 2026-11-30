@@ -9,8 +9,6 @@ export interface SiteText {
   name?: string
   emptyTitle: Key
   emptyHint: Key
-  /** 空状态下面的支持范围标签 */
-  kinds: Key[]
   searchTasks: Key
   clipboardHint: Key
   subsEmptyHint: Key
@@ -22,17 +20,6 @@ export const SITE_TEXT: Record<Site, SiteText> = {
     nameKey: 'ytUi.siteBili',
     emptyTitle: 'tasks.emptyTitle',
     emptyHint: 'tasks.emptyHint',
-    kinds: [
-      'tasks.kindVideo',
-      'tasks.kindPart',
-      'tasks.kindCollection',
-      'tasks.kindBangumi',
-      'tasks.kindMovie',
-      'tasks.kindCourse',
-      'tasks.kindFavorites',
-      'tasks.kindUploader',
-      'tasks.kindShortLink'
-    ],
     searchTasks: 'tasks.search',
     clipboardHint: 'settings.clipboardHint',
     subsEmptyHint: 'subs.emptyHint',
@@ -42,7 +29,6 @@ export const SITE_TEXT: Record<Site, SiteText> = {
     name: 'YouTube',
     emptyTitle: 'ytUi.emptyTitle',
     emptyHint: 'ytUi.emptyHint',
-    kinds: ['ytUi.kindVideo', 'ytUi.kindShorts', 'ytUi.kindPlaylist', 'ytUi.kindChannel', 'ytUi.kindMusic', 'ytUi.kindLive'],
     searchTasks: 'ytUi.searchTasks',
     clipboardHint: 'ytUi.clipboardHint',
     subsEmptyHint: 'ytUi.subsEmptyHint',
@@ -52,7 +38,6 @@ export const SITE_TEXT: Record<Site, SiteText> = {
     nameKey: 'dyUi.siteName',
     emptyTitle: 'dyUi.emptyTitle',
     emptyHint: 'dyUi.emptyHint',
-    kinds: ['dyUi.kindVideo', 'dyUi.kindImages', 'dyUi.kindUser', 'dyUi.kindMix', 'dyUi.kindFavorites'],
     searchTasks: 'dyUi.searchTasks',
     clipboardHint: 'dyUi.clipboardHint',
     subsEmptyHint: 'dyUi.subsEmptyHint',

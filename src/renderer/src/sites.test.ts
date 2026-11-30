@@ -15,7 +15,7 @@ describe('平台界面配置', () => {
   it('空状态标签和各处文字都取得到', () => {
     for (const site of SITES) {
       const text = SITE_TEXT[site]
-      for (const key of [text.emptyTitle, text.searchTasks, text.clipboardHint, text.subsEmptyHint, text.accountTab, ...text.kinds]) {
+      for (const key of [text.emptyTitle, text.emptyHint, text.searchTasks, text.clipboardHint, text.subsEmptyHint, text.accountTab]) {
         expect(t(key)).not.toBe(key)
       }
     }

@@ -212,10 +212,10 @@ export function SettingsPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title={t('settings.title')} />
-      <div className="px-8 pb-4">
+      <div className="workspace-gutter pb-4">
         <Segmented value={tab} onChange={setTab} options={tabs()} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+      <div className="workspace-gutter min-h-0 flex-1 overflow-y-auto pb-10">
         <div className="flex max-w-2xl flex-col gap-6">
           {tab === 'general' && (
             <>

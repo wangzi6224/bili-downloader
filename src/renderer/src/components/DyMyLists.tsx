@@ -81,7 +81,7 @@ export function DyMyLists() {
   const [category, setCategory] = useState<DySourceCategory>('folders')
   if (!account) {
     return (
-      <div className="px-8">
+      <div className="workspace-gutter">
         <EmptyState icon={LogIn} title={t('dyUi.sidebarLogin')}>
           {t('dyUi.myListsHint')}
           <div className="mt-3">
@@ -99,7 +99,7 @@ export function DyMyLists() {
     { label: t('dyUi.myPosts'), input: `${SELF}post` }
   ]
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
+    <div className="workspace-gutter min-h-0 flex-1 overflow-y-auto pb-8">
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">
         {mine.map((l) => (
           <button key={l.input} type="button" onClick={() => void reopenDyParseRecord(l.input)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-[13px] font-medium hover:bg-hover">
