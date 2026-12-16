@@ -31,6 +31,7 @@ export interface BridgeDeps {
   /** 后台启动应用；测试时换成假的 */
   launch?: (app: string, args: string[]) => void
   /** 等应用启动的最长时间 */
+  tryLaunchLock?: () => (() => void) | undefined
   launchTimeoutMs?: number
   /** 探测端口的间隔 */
   pollMs?: number
@@ -291,29 +292,46 @@ export class Bridge {
 
   private async startApp(port: number): Promise<boolean> {
     const { launch = launchApp, launchTimeoutMs = 20_000, pollMs = 300 } = this.deps
+    const deadline = Date.now() + launchTimeoutMs
+    const ready = () => portOpen(readMcpConfig(this.deps.userData)?.port ?? port)
+    let release: (() => void) | undefined
+    let launched = false
     try {
-      launch(this.deps.app, this.deps.appArgs ?? [])
+      do {
+        if (this.deps.tryLaunchLock && await ready()) return true
+        if (!launched) {
+          release = this.deps.tryLaunchLock?.()
+          if (release || !this.deps.tryLaunchLock) {
+            if (release && await ready()) return true
+            launch(this.deps.app, this.deps.appArgs ?? [])
+            launched = true
+          }
+        }
+        await new Promise((r) => setTimeout(r, pollMs))
+        if (await ready()) return true
+      } while (Date.now() < deadline)
+      return false
     } catch {
       return false
+    } finally {
+      release?.()
     }
-    const deadline = Date.now() + launchTimeoutMs
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, pollMs))
-      // 应用启动后可能改了端口，按设置里的最新值探测
-      if (await portOpen(readMcpConfig(this.deps.userData)?.port ?? port)) return true
-    }
-    return false
   }
 }
 
 /** 命令行参数：--user-data <dir> --app <path> [--app-arg <参数>]… */
 export function parseArgs(argv: string[]): { userData: string; app: string; appArgs: string[] } | undefined {
-  const get = (flag: string): string | undefined => {
-    const i = argv.indexOf(flag)
-    return i >= 0 ? argv[i + 1] : undefined
+  let userData: string | undefined
+  let app: string | undefined
+  const appArgs: string[] = []
+  for (let i = 0; i < argv.length; i += 2) {
+    const flag = argv[i]
+    const value = argv[i + 1]
+    if (!value) return undefined
+    if (flag === '--app-arg') appArgs.push(value)
+    else if (flag === '--user-data' && !userData && !value.startsWith('--')) userData = value
+    else if (flag === '--app' && !app && !value.startsWith('--')) app = value
+    else return undefined
   }
-  const userData = get('--user-data')
-  const app = get('--app')
-  const appArgs = argv.flatMap((a, i) => (a === '--app-arg' && i + 1 < argv.length ? [argv[i + 1]] : []))
   return userData && app ? { userData, app, appArgs } : undefined
 }

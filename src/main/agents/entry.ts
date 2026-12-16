@@ -12,6 +12,8 @@ export interface EntryInput {
   platform: NodeJS.Platform
   /** process.execPath */
   execPath: string
+  macLauncher?: string
+  devNode?: string
   /** Linux AppImage 的路径（process.env.APPIMAGE）：execPath 在临时挂载目录里，每次启动都不一样 */
   appImage?: string
   /** 桥接脚本：用 installBridge 复制到数据目录里的那份 */
@@ -21,11 +23,19 @@ export interface EntryInput {
   appArgs?: string[]
 }
 
-export function bridgeEntry({ platform, execPath, appImage, bridge, userData, appArgs = [] }: EntryInput): StdioEntry {
+export function bridgeEntry({ platform, execPath, appImage, bridge, userData, macLauncher, devNode, appArgs = [] }: EntryInput): StdioEntry {
   const command = platform === 'linux' && appImage ? appImage : execPath
   // macOS 上要用 open 打开整个 .app，直接运行里面的可执行文件不会走正常的启动流程
   const bundle = platform === 'darwin' ? /^(.*?\.app)\//.exec(execPath)?.[1] : undefined
   const app = bundle ?? command
+  if (platform === 'darwin' && (macLauncher || devNode)) {
+    return {
+      command: macLauncher ?? devNode!,
+      args: [...(macLauncher ? [] : [bridge]), '--user-data', userData, '--app', execPath,
+        ...appArgs.flatMap((a) => ['--app-arg', a])],
+      env: {}
+    }
+  }
   return {
     command,
     args: [bridge, '--user-data', userData, '--app', app, ...appArgs.flatMap((a) => ['--app-arg', a])],

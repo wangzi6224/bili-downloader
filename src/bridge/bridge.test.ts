@@ -87,12 +87,15 @@ describe('readMcpConfig', () => {
 describe('parseArgs', () => {
   it('两个参数都要有', () => {
     expect(parseArgs(['--user-data', '/d', '--app', '/a'])).toEqual({ userData: '/d', app: '/a', appArgs: [] })
-    expect(parseArgs(['--user-data', '/d', '--app', '/a', '--app-arg', '/proj', '--app-arg', '--user-data-dir=/d', '--app-arg'])?.appArgs).toEqual([
+    expect(parseArgs(['--user-data', '/d', '--app', '/a', '--app-arg', '/proj', '--app-arg', '--user-data-dir=/d'])?.appArgs).toEqual([
       '/proj',
       '--user-data-dir=/d'
     ])
     expect(parseArgs(['--user-data', '/d'])).toBeUndefined()
     expect(parseArgs([])).toBeUndefined()
+    for (const tail of [['--app-arg'], ['--user-data', '/other'], ['--oops', 'x'], ['--app', '/b']]) {
+      expect(parseArgs(['--user-data', '/d', '--app', '/a', ...tail])).toBeUndefined()
+    }
   })
 })
 
@@ -218,6 +221,27 @@ describe('Bridge', () => {
     expect(out.map((m) => m.id).sort()).toEqual([1, 2])
     expect(out.every((m) => m.result.ok === 'tools/call')).toBe(true)
     expect(seen.every((s) => s.headers.authorization === 'Bearer new')).toBe(true)
+  })
+
+  it('独立桥接进程竞争同一启动锁，等待方复用服务，完成或失败均释放锁', async () => {
+    const port = await freePort()
+    writeSettings({ enabled: true, port, token: 'tok' })
+    let held = false
+    const release = vi.fn(() => { held = false })
+    const tryLaunchLock = () => {
+      if (held) return undefined
+      held = true
+      return release
+    }
+    const request = [JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_settings' } })]
+    const failed = await run(request, { tryLaunchLock, launch: () => { throw new Error('spawn failed') } })
+    expect(failed[0].error.message).toBe(MESSAGES.launchFailed)
+    expect(held).toBe(false)
+    const launch = vi.fn(() => setTimeout(() => void listen(port, echo), 50))
+    const clients = await Promise.all(Array.from({ length: 3 }, () => run(request, { tryLaunchLock, launch, launchTimeoutMs: 2000 })))
+    expect(clients.every(([r]) => r.result.ok === 'tools/call')).toBe(true)
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledTimes(2)
   })
 
   it('应用没开时，握手、列工具、ping 和通知用缓存代答，不拉起应用；调用工具才拉起', async () => {

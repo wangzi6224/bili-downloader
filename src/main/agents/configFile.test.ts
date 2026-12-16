@@ -5,6 +5,7 @@ import { parse } from 'jsonc-parser'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   ConfigParseError,
+  updateManagedEntry,
   hasOtherContent,
   readEntry,
   removeEntry,
@@ -259,5 +260,30 @@ describe('sameEntry', () => {
     expect(sameEntry(undefined, entry)).toBe(false)
     expect(sameEntry({ command: entry.command, args: entry.args }, entry)).toBe(true)
     expect(sameEntry({ command: entry.command, args: [] }, entry)).toBe(false)
+  })
+})
+
+describe('managed MCP upgrade', () => {
+  it('preserves Codex overrides, custom environment and other tables', () => {
+    const target = toml()
+    writeEntry(target, entry)
+    writeFileSync(target.file, text(target).replace('args =', 'enabled = false\nstartup_timeout_sec = 77\nargs =') + 'CUSTOM = "keep"\n[other]\nx = 1\n')
+    const desired = { command: '/standalone', args: ['--user-data', '/d'], env: {} }
+    updateManagedEntry(target, desired)
+    const upgraded = text(target)
+    for (const line of ['enabled = false', 'startup_timeout_sec = 77', 'CUSTOM = "keep"', '[other]']) expect(upgraded).toContain(line)
+    expect(upgraded).not.toContain('ELECTRON_RUN_AS_NODE')
+    expect(readEntry(target)).toEqual({ command: desired.command, args: desired.args })
+    updateManagedEntry(target, desired)
+    expect(text(target)).toBe(upgraded)
+  })
+
+  it('updates JSONC fields in place and retains other clients and keys', () => {
+    const target = json()
+    writeEntry(target, entry)
+    writeFileSync(target.file, JSON.stringify({ mcpServers: { other: { command: 'ok' }, 'bili-downloader': { ...entry, disabled: true, env: { ...entry.env, KEEP: '1' } } } }, null, 2))
+    const desired = { command: '/standalone', args: ['--user-data', '/d'], env: {} }
+    updateManagedEntry(target, desired)
+    expect(JSON.parse(text(target)).mcpServers).toEqual({ other: { command: 'ok' }, 'bili-downloader': { ...desired, disabled: true, env: { KEEP: '1' } } })
   })
 })

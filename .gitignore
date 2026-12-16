@@ -7,3 +7,4 @@ resources/ffmpeg/
 .vscode/
 .idea/
 coverage/
+resources/mcp-node/

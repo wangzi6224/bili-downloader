@@ -12,6 +12,7 @@ import {
   removeIfEmpty,
   sameEntry,
   writeEntry,
+  updateManagedEntry,
   type ConfigTarget,
   type StdioEntry
 } from './configFile'
@@ -225,13 +226,18 @@ export class Integrations {
   }
 
   /** 写配置和 skill，返回 skill 版本和新建了哪些文件、目录；同名 skill 是用户自己的就不碰 */
-  private write(a: AgentDef, withSkill: boolean): { skill?: string; created: string[] } {
+  private write(a: AgentDef, withSkill: boolean, syncing = false): { skill?: string; created: string[] } {
     const entry = this.deps.entry()
     const targets = this.targets(a)
     const root = a.skills?.(this.deps.env)
     const skillRoot = root && withSkill && installedSkillVersion(root) !== null ? root : undefined
     const created = this.missing([...targets.map((c) => c.file), ...(skillRoot ? SKILL_NAMES.map((n) => join(skillRoot, n)) : [])])
-    this.guard(a, () => targets.forEach((c) => writeEntry(c, entry)))
+    this.guard(a, () => targets.forEach((target) => {
+      const existing = readEntry(target)
+      if (syncing && existing && !this.owns(existing)) return
+      if (this.owns(existing) && !sameEntry(existing, entry)) updateManagedEntry(target, entry)
+      else if (!sameEntry(existing, entry)) writeEntry(target, entry)
+    }))
     if (!skillRoot) return { created }
     writeSkill(skillRoot, this.deps.version)
     return { skill: this.deps.version, created }
@@ -335,7 +341,7 @@ export class Integrations {
           changed = true
         }
         if (entries.every((e) => sameEntry(e, entry)) && (!keepSkill || skillVersion === this.deps.version)) continue
-        const { skill, created } = this.write(a, keepSkill)
+        const { skill, created } = this.write(a, keepSkill, true)
         records[id] = { ...records[id], skill, created: union(records[id].created, created) }
         changed = true
         updated.push(id)

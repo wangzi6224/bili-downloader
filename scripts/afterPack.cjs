@@ -12,6 +12,10 @@ exports.default = async function afterPack(context) {
     platform === 'darwin'
       ? join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
       : join(context.appOutDir, 'resources')
+  if (platform === 'darwin') {
+    const { prepareRuntime } = await import('./mcp-mac/prepare.mjs')
+    prepareRuntime(resources, arch)
+  }
   const removed = pruneOrt(join(resources, 'app.asar.unpacked', 'node_modules'), platform, arch)
   console.log(`  • 裁剪 onnxruntime（${platform}-${arch}）：删掉 ${removed.length} 个目录`)
 }

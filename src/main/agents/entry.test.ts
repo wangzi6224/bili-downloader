@@ -18,6 +18,13 @@ describe('bridgeEntry', () => {
     expect(bridgeEntry({ ...base, platform: 'darwin', execPath: '/x/electron' }).args.at(-1)).toBe('/x/electron')
   })
 
+  it('packaged Mac uses the standalone launcher, dev uses Node', () => {
+    const execPath = '/Applications/B站下载器.app/Contents/MacOS/B站下载器'
+    const args = ['--user-data', '/data', '--app', execPath]
+    expect(bridgeEntry({ ...base, platform: 'darwin', execPath, macLauncher: '/mcp' })).toEqual({ command: '/mcp', args, env: {} })
+    expect(bridgeEntry({ ...base, platform: 'darwin', execPath, devNode: 'node' })).toEqual({ command: 'node', args: [base.bridge, ...args], env: {} })
+  })
+
   it('Linux 的 AppImage 用它本身的路径，deb 用可执行文件', () => {
     const appImage = bridgeEntry({ ...base, platform: 'linux', execPath: '/tmp/.mount_x/bili-downloader', appImage: '/home/u/B.AppImage' })
     expect(appImage.command).toBe('/home/u/B.AppImage')

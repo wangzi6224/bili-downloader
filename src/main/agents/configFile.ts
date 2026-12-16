@@ -215,6 +215,52 @@ export function writeEntry(target: ConfigTarget, entry: StdioEntry): void {
   editJson(target.file, [...target.key, SERVER_NAME], { ...target.extra, command: entry.command, args: entry.args, env: entry.env })
 }
 
+/**
+ * Upgrade our generated command in place. The rest of the server table belongs
+ * to the client (timeouts, approvals, disabled state and environment overrides).
+ */
+export function updateManagedEntry(target: ConfigTarget, entry: StdioEntry): void {
+  const text = readFileSync(target.file, 'utf8')
+  let next: string
+  if (target.format === 'toml') {
+    const table = [...target.key, SERVER_NAME].join('.')
+    let section = ''
+    const seen = new Set<string>()
+    const lines = text.split('\n').flatMap((line) => {
+      const header = tableName(line)
+      if (header !== undefined) section = header
+      if (section === table) {
+        const key = /^\s*(command|args)\s*=/.exec(line)?.[1]
+        if (key) {
+          if (seen.has(key)) throw new ConfigParseError(target.file)
+          seen.add(key)
+          return [key + ' = ' + JSON.stringify(key === 'command' ? entry.command : entry.args)]
+        }
+      }
+      if (section === table + '.env' && /^\s*ELECTRON_RUN_AS_NODE\s*=/.test(line)) {
+        return entry.env.ELECTRON_RUN_AS_NODE ? ['ELECTRON_RUN_AS_NODE = "1"'] : []
+      }
+      return [line]
+    })
+    if (seen.size !== 2) throw new ConfigParseError(target.file)
+    next = lines.join('\n')
+  } else {
+    const data = parseJson(target.file, text)
+    const path = [...target.key, SERVER_NAME]
+    const options = { formattingOptions: { ...indentOf(text), eol: '\n' } }
+    next = text
+    const replace = (keys: string[], value: unknown): void => {
+      next = applyEdits(next, modify(next, [...path, ...keys], value, options))
+    }
+    replace(['command'], entry.command)
+    replace(['args'], entry.args)
+    if (getPath(data, [...path, 'env', 'ELECTRON_RUN_AS_NODE']) !== undefined || entry.env.ELECTRON_RUN_AS_NODE) {
+      replace(['env', 'ELECTRON_RUN_AS_NODE'], entry.env.ELECTRON_RUN_AS_NODE)
+    }
+  }
+  if (next !== text) write(target.file, next)
+}
+
 /** 删掉我们的条目；本来就没有时返回 false */
 export function removeEntry(target: ConfigTarget): boolean {
   const text = read(target.file)

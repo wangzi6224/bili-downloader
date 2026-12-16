@@ -1,0 +1,4 @@
+#!/bin/sh
+# All paths are relative to this installed copy, including after a bundle move.
+dir=${0%/*}
+exec "$dir/node" "$dir/bridge.cjs" "$@"

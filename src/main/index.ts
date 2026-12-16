@@ -99,7 +99,7 @@ let closeHiddenPages = (): void => {}
 const savedBounds = (): Partial<Bounds> =>
   restoreBounds(readJson<Bounds>(windowStateFile()), screen.getAllDisplays().map((d) => d.workArea))
 
-function createWindow(): BrowserWindow {
+function createWindow(reason: string): BrowserWindow {
   const win = new BrowserWindow({
     width: 1100,
     height: 760,
@@ -118,6 +118,7 @@ function createWindow(): BrowserWindow {
     }
   })
   setMainWindow(win)
+  win.on('show', () => logWindow('show', reason))
   win.once('ready-to-show', () => win.show())
   win.on('close', (e) => {
     if (!win.isFullScreen() && !win.isMinimized()) writeJson(windowStateFile(), win.getNormalBounds())
@@ -172,10 +173,15 @@ function platformWindowOptions(): Electron.BrowserWindowConstructorOptions {
   return { backgroundColor: nativeTheme.shouldUseDarkColors ? '#252528' : '#f7f7f9', icon: appIcon(), autoHideMenuBar: true }
 }
 
-function showMainWindow(): void {
+function logWindow(action: string, reason: string): void {
+  console.info('[window] action=%s reason=%s entry=%s pid=%d ppid=%d', action, reason, background ? 'background' : 'desktop', process.pid, process.ppid)
+}
+
+function showMainWindow(reason: string): void {
+  logWindow('request', reason)
   // 后台启动时隐藏了程序坞图标，打开窗口时再显示
   if (isMac && app.dock && !app.dock.isVisible()) void app.dock.show()
-  const win = getMainWindow() ?? createWindow()
+  const win = getMainWindow() ?? createWindow(reason)
   if (win.isMinimized()) win.restore()
   win.show()
   // 从托盘打开时应用不在前台，旧版 macOS 上只调 focus 切不过来
@@ -216,7 +222,7 @@ function trayImage(): Electron.NativeImage {
 
 /** 打开窗口并让页面处理这个事件 */
 function showAndSend(channel: string): void {
-  showMainWindow()
+  showMainWindow(channel)
   send(channel)
 }
 
@@ -247,7 +253,7 @@ function createTray(updater: Updater): void {
     tray?.setContextMenu(
       Menu.buildFromTemplate(
         trayMenu(trayAuth, {
-          show: showMainWindow,
+          show: () => showMainWindow('tray'),
           settings: () => showAndSend('app:openSettings'),
           checkUpdate: () => void checkUpdateFromTray(updater),
           // 这里只打开登录框；窗口获得焦点时的登录检查还是可能暂停下载队列，和平时切回窗口一样
@@ -262,7 +268,7 @@ function createTray(updater: Updater): void {
   refreshMenu()
   onLoginChanged(refreshMenu)
   // macOS 上单击图标就弹出菜单，菜单栏图标的惯例也是这样，不再同时弹出窗口
-  if (!isMac) tray.on('click', showMainWindow)
+  if (!isMac) tray.on('click', () => showMainWindow('tray'))
 }
 
 app.setName('B站下载器')
@@ -276,7 +282,7 @@ if (!app.requestSingleInstanceLock({ background })) {
   // 桥接进程在应用已经开着时也可能再拉一次（例如刚好在启动中），这时不弹窗口
   app.on('second-instance', (_e, argv, _cwd, data) => {
     if (argv.includes('--background') || (data && typeof data === 'object' && 'background' in data && data.background === true)) return
-    showMainWindow()
+    showMainWindow('second-instance')
   })
   app.whenReady().then(() => start())
 }
@@ -284,12 +290,13 @@ if (!app.requestSingleInstanceLock({ background })) {
 function notify(title: string, body: string): void {
   if (!getSettings().notify || !Notification.isSupported()) return
   const n = new Notification({ title, body, icon: isMac ? undefined : appIcon() })
-  n.on('click', showMainWindow)
+  n.on('click', () => showMainWindow('notification'))
   n.show()
 }
 
 async function start(): Promise<void> {
   initLogger()
+  logWindow('start', 'argv')
   const settings = getSettings()
   // 菜单、托盘、对话框和报错都要用到，最先确定
   applyLanguage(settings.language)
@@ -337,7 +344,7 @@ async function start(): Promise<void> {
 
   const enqueue = makeEnqueue(manager)
   const youtube = setupYoutube({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, verification })
-  const douyin = setupDouyin({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, showWindow: showMainWindow, verification })
+  const douyin = setupDouyin({ userData: app.getPath('userData'), settings: getSettings, manager, enqueue, showWindow: () => showMainWindow('douyin-user-action'), verification })
   closeHiddenPages = () => {
     verification.cancelAllParsing()
     douyin.stop()
@@ -487,6 +494,8 @@ async function start(): Promise<void> {
         platform: process.platform,
         execPath: process.execPath,
         appImage: process.env.APPIMAGE,
+        macLauncher: app.isPackaged ? join(process.resourcesPath, 'mcp/bili-downloader-mcp') : undefined,
+        devNode: process.env.npm_node_execpath || 'node',
         bridge: (bridgeScript ??= installBridge(join(__dirname, 'bridge.js'), app.getPath('userData'), mcp.manifest())),
         userData: app.getPath('userData'),
         // 开发版要告诉 Electron 项目在哪；用 --user-data-dir 启动的实例，拉起时也要用同一个数据目录
@@ -590,10 +599,16 @@ async function start(): Promise<void> {
     // 只在托盘里待命；程序坞图标等用户打开窗口时再显示
     if (isMac) app.dock?.hide()
     setTimeout(() => updater.start(() => getSettings().autoCheckUpdate), 3000)
-    app.on('activate', showMainWindow)
+    app.on('activate', () => {
+      if (isMac && app.isPackaged && !require(join(process.resourcesPath, 'mcp/reopen.node'))()) {
+        logWindow('ignore', 'startup-activate')
+        return
+      }
+      showMainWindow('user-reopen')
+    })
     return
   }
-  createWindow()
+  createWindow('desktop-launch')
 
   // 启动时确认登录状态，未登录就弹出登录；稍后再检查更新，免得和登录弹窗挤在一起
   getMainWindow()?.webContents.once('did-finish-load', () => {
@@ -605,7 +620,7 @@ async function start(): Promise<void> {
     setTimeout(() => updater.start(() => getSettings().autoCheckUpdate), 3000)
   })
 
-  app.on('activate', showMainWindow)
+  app.on('activate', () => showMainWindow('activate'))
 }
 
 app.on('window-all-closed', () => {
