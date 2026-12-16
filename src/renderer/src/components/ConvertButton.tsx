@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowRightLeft, Loader2 } from 'lucide-react'
+import { FileVideo, Loader2 } from 'lucide-react'
 import { useT } from '../i18n'
 import { api } from '../store'
-import { Button, IconButton } from './ui'
+import { Button } from './ui'
 
 export function ConvertButton({ source }: { source: { taskId: string } | { key: string } }) {
   const t = useT()
@@ -17,9 +17,12 @@ export function ConvertButton({ source }: { source: { taskId: string } | { key: 
       setBusy(false)
     }
   }
-  const icon = busy ? Loader2 : ArrowRightLeft
+  const icon = busy ? Loader2 : FileVideo
   const label = t('selection.convert')
-  return 'taskId' in source
-    ? <IconButton icon={icon} label={label} disabled={busy} onClick={convert} />
-    : <Button size="sm" icon={icon} disabled={busy} onClick={convert}>{label}</Button>
+  return (
+    <Button size="sm" icon={icon} title={label} aria-label={label} disabled={busy} onClick={convert}
+      className={'taskId' in source ? 'queue-convert' : undefined}>
+      <span className="truncate">{label}</span>
+    </Button>
+  )
 }

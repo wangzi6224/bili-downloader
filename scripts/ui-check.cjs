@@ -66,6 +66,44 @@ async function checkLayout(width, height) {
   assert.ok(layout.window <= width + 1 && layout.main <= 1, `${width} × ${height} 内容横向溢出 ${JSON.stringify(layout)}`)
 }
 
+async function checkQueueActions(name) {
+  const point = await until(() => {
+    const row = document.querySelector('.queue-actions button[aria-label="转换格式"]')?.closest('.media-row')
+    if (!row) return false
+    row.scrollIntoView({ block: 'nearest' })
+    const rect = row.querySelector('.queue-status').getBoundingClientRect()
+    return { x: Math.round(rect.left + 8), y: Math.round(rect.top + rect.height / 2) }
+  })
+  win.focus()
+  for (let dx = 0; dx < 4; dx++) {
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: point.x + dx, y: point.y })
+    await wait(80)
+  }
+  await until(() => {
+    const button = document.querySelector('.queue-actions button[aria-label="转换格式"]')
+    return button.closest('.media-row').matches(':hover') && getComputedStyle(button.parentElement).opacity === '1'
+  })
+  const bounds = await run(() => {
+    const actions = document.querySelector('.queue-actions button[aria-label="转换格式"]').closest('.queue-actions')
+    const row = actions.closest('.media-row')
+    const buttons = [...actions.querySelectorAll('button')].map(b => b.getBoundingClientRect())
+    const status = row.querySelector('.queue-status').getBoundingClientRect()
+    return {
+      labelFits: [...actions.querySelectorAll('button span')].some(el =>
+        el.textContent === '转换格式' && el.scrollWidth <= el.clientWidth),
+      count: buttons.length, gap: buttons[0].left - status.right,
+      fits: buttons[0].left >= actions.getBoundingClientRect().left && buttons.at(-1).right <= row.getBoundingClientRect().right,
+      separated: buttons.every((b, i) => b.width >= 28 && (!i || b.left >= buttons[i - 1].right + 2)),
+      aligned: [...document.querySelectorAll('.queue-status')].every(el => Math.abs(el.getBoundingClientRect().right - status.right) < 1)
+    }
+  })
+  console.log(name, bounds)
+  assert.equal(bounds.count, 5)
+  assert.ok(bounds.labelFits && bounds.gap >= 12 && bounds.fits && bounds.separated && bounds.aligned, '操作按钮必须在操作栏内，不能挤入状态列')
+  await screenshot(name)
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 100, y: 100 })
+}
+
 async function smoke(calls) {
   const browser = win.webContents
   const input = 'input.link-field'
@@ -79,9 +117,12 @@ async function smoke(calls) {
   assert.equal(await run(() => getComputedStyle(document.querySelector('.media-cover')).width), '128px')
   assert.equal(await run(() => getComputedStyle(document.querySelector('.media-title')).webkitLineClamp), '2')
   await click(input)
+  await until(selector => document.activeElement?.matches(selector), input)
+  await run(() => document.activeElement.select())
   await browser.insertText(link)
   await run(() => document.activeElement.blur())
   await screenshot('queue-light')
+  await checkQueueActions('queue-actions-light')
   await checkLayout(900, 600)
   const youtubeLabelFits = () => run(() => {
     const radio = [...document.querySelectorAll('[role="radio"]')].find((element) => element.textContent === 'YouTube')
@@ -98,6 +139,8 @@ async function smoke(calls) {
   await click('button[aria-expanded="false"]', '展开')
   await until(() => Boolean(document.querySelector('.media-cover--compact')))
   await click(search)
+  await until(selector => document.activeElement?.matches(selector), search)
+  await run(() => document.activeElement.select())
   await browser.insertText(titles[0])
   await until(() => document.querySelectorAll('.media-row').length === 1)
   await click('.media-row button', '暂停')
@@ -149,6 +192,7 @@ async function smoke(calls) {
   await checkLayout(900, 600)
   await run(() => document.activeElement.blur())
   await screenshot('queue-dark-900')
+  await checkQueueActions('queue-actions-dark-900')
 
   win.focus()
   await click(input)
@@ -178,11 +222,15 @@ async function smoke(calls) {
   assert.equal(await run(() => document.querySelector('main').getAnimations().length), 0, '减少动态效果下平台切换应即时完成')
   browser.debugger.detach()
   // 在 macOS 上也验证非 macOS 使用的 CSS 分支，原生窗口仍由各平台分别验收。
-  await run(() => {
+  await run(async () => {
     const root = document.documentElement
     const saved = root.dataset.platform
     for (const platform of ['win32', 'linux']) {
       root.dataset.platform = platform
+      const sidebar = document.querySelector('.app-sidebar')
+      await Promise.all([document.body, sidebar].flatMap(el => el.getAnimations())
+        .filter(animation => animation.transitionProperty === 'background-color')
+        .map(animation => animation.finished.catch(() => {})))
       const background = getComputedStyle(document.querySelector('.app-sidebar')).backgroundColor
       if (background !== getComputedStyle(document.body).backgroundColor || background === 'rgba(0, 0, 0, 0)') {
         throw new Error(`${platform} 侧栏应使用实色背景`)
@@ -306,6 +354,10 @@ async function main() {
     width: 1100, height: 760, minWidth: 900, minHeight: 600, useContentSize: true, show: false,
     ...(mac && { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 }, vibrancy: 'sidebar', visualEffectState: 'followWindow', backgroundColor: '#00000000' }),
     webPreferences: { preload, sandbox: true, contextIsolation: true, backgroundThrottling: false }
+  })
+  // 样张文本由 insertText 写入，隔离验收窗口获得焦点时外部键盘的可打印字符。
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.key.length === 1) event.preventDefault()
   })
   const errors = []
   win.webContents.on('console-message', (e) => {

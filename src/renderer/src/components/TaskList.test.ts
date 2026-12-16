@@ -253,6 +253,9 @@ describe('空状态', () => {
 
 it('已完成的视频可以直接转换', async () => {
   await render('bili', [b2])
-  await click(getButton(m.container, '转换格式'))
+  const convert = getButton(m.container, '转换格式')
+  expect(convert.textContent).toBe('转换格式')
+  expect(convert.closest('.queue-actions')?.querySelectorAll('button')).toHaveLength(5)
+  await click(convert)
   expect(api.history.convert).toHaveBeenCalledWith({ taskId: b2.id })
 })

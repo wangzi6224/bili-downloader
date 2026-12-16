@@ -242,13 +242,29 @@ body {
   width: clamp(96px, 11vw, 128px);
 }
 
+/* 所有任务共用列宽，悬停前后状态列不移动。 */
 .queue-actions {
-  width: 120px;
+  --action-size: 28px;
+  --convert-width: 84px;
+  width: calc(var(--convert-width) + 4 * (var(--action-size) + 2px));
+}
+
+.queue-actions,
+.queue-actions > div {
+  gap: 2px;
 }
 
 .queue-actions button {
-  width: 28px;
-  height: 28px;
+  width: var(--action-size);
+  height: var(--action-size);
+}
+
+.queue-actions .queue-convert {
+  width: var(--convert-width);
+}
+
+:root:not(:lang(zh)) .queue-actions {
+  --convert-width: 134px;
 }
 
 .link-panel {
