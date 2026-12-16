@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { sanitize, uniquePath } from './filename'
+import { sanitize, uniquePath, reserveOutput, releaseOutput } from './filename'
 
 let root = ''
 beforeEach(() => {
@@ -40,4 +40,23 @@ describe('sanitize', () => {
   it('从共享模块转出', () => {
     expect(sanitize('a/b:c')).toBe('a／b：c')
   })
+})
+
+it('下载与转换交错占位，释放后能重新使用；1000 次无冲突占位低于 1 秒', () => {
+  const base = join(root, 'same')
+  const first = reserveOutput(base, '.mp4')
+  const second = reserveOutput(base, '.mp4')
+  try {
+    expect(second).toBe(base + ' (1).mp4')
+    releaseOutput(first)
+    const again = reserveOutput(base, '.mp4')
+    expect(again).toBe(first)
+    releaseOutput(again)
+    const start = performance.now()
+    for (let i = 0; i < 1000; i++) releaseOutput(reserveOutput(base + i, '.mp4'))
+    expect(performance.now() - start).toBeLessThan(1000)
+  } finally {
+    releaseOutput(first)
+    releaseOutput(second)
+  }
 })

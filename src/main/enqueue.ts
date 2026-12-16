@@ -1,12 +1,12 @@
-import { t } from '@shared/i18n'
-import type { EnqueueRequest, MediaItem } from '@shared/types'
+import { t, type Key } from '@shared/i18n'
+import type { EnqueueRequest, MediaItem, TaskInfo, TaskStatus } from '@shared/types'
 import { siteOf } from '@shared/site'
 import { expandLazy } from './bili/lists'
 import { youtube } from './youtube/service'
 import { activeRevision, activeScope, authScope } from './auth/scope'
 import type { DownloadManager } from './download/manager'
 import type { VerificationOperation, VerificationRunner } from './verification'
-import { send } from './windows'
+import { send, showDialog } from './windows'
 
 export async function prepareEnqueueItems(items: MediaItem[], ytAccount?: string, verifyRequest?: VerificationRunner): Promise<{ items: MediaItem[]; failed: MediaItem[]; note?: string }> {
   const revision = activeRevision()
@@ -38,7 +38,42 @@ export function makeEnqueue(manager: DownloadManager) {
     const { items, note } = await prepareEnqueueItems(req.items, req.ytAccount, verification?.run)
     const ytAccount = verification ? verification.account() ?? undefined : req.ytAccount
     beforeQueue?.()
-    manager.enqueue({ ...req, items, ...(verification && { ytAccount }) })
+    const { skipped } = manager.enqueue({ ...req, items, ...(verification && { ytAccount }) })
+    if (skipped.length) await showExisting(manager, new Set(skipped.map(s => s.taskId)), beforeQueue)
     return note
   }
+}
+
+const statusLabels: Record<TaskStatus, Key> = {
+  queued: 'tasks.statusQueued', fetching: 'tasks.statusFetching', downloading: 'tasks.statusDownloading',
+  merging: 'tasks.statusMerging', extras: 'tasks.statusExtras', processing: 'tasks.statusProcessing',
+  paused: 'tasks.statusPaused', waitingAuth: 'tasks.statusWaitingAuth', error: 'tasks.statusError',
+  unsupported: 'tasks.statusUnsupported', done: 'tasks.statusDone'
+}
+const resumable = (task: TaskInfo): boolean =>
+  (task.status === 'paused' || task.status === 'error') && task.waitReason !== 'verify' && !task.processing?.manual
+
+/** 只在手动提交时展示。批量操作不删除分片，重新下载仅允许明确选中的单个任务。 */
+async function showExisting(manager: DownloadManager, ids: Set<string>, beforeQueue?: () => void): Promise<void> {
+  const tasks = manager.list().filter(task => ids.has(task.id))
+  if (!tasks.length) return
+  const ready = new Set(tasks.filter(resumable).map(task => task.id))
+  const buttons = ready.size ? [t('tasks.resume')] : []
+  if (ready.size && tasks.length === 1) buttons.push(t('tasks.redownload'))
+  buttons.push(t('tasks.cancel'))
+  const detail = tasks.slice(0, 8).map(task =>
+    t(task.retryAt ? 'tasks.statusRetrying' : statusLabels[task.status]) + ' · ' + task.title
+  ).join('\n')
+  const { response } = await showDialog({
+    message: t('selection.existingTasks', { count: tasks.length }),
+    detail: tasks.length > 8 ? detail + '\n…' : detail,
+    buttons, cancelId: buttons.length - 1, defaultId: buttons.length - 1
+  })
+  if (response < 0 || response >= buttons.length - 1) return
+  beforeQueue?.()
+  // 弹窗期间可能已重试、完成或被删除，不能重启这些任务。
+  const current = manager.list().filter(task => ready.has(task.id) && resumable(task))
+  if (!current.length) return
+  if (response === 0) manager.resumeMany(current.map(task => task.id))
+  else if (tasks.length === 1) manager.redownload(current[0].id)
 }

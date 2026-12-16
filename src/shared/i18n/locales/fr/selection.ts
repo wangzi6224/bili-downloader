@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '{count} éléments sont déjà en cours. La reprise utilise les comptes et réglages initiaux.',
+  incompatibleStreams: 'Conversion arrêtée. Sous-titres ou pièces jointes incompatibles : {streams}',
+  convert: 'Convertir',
+  convertHint: 'MP4 / MKV : remuxage. M4A / WAV : extraction audio. Nouveau fichier dans le même dossier.',
   qualityBest: 'Meilleure disponible',
   quality1080: '1080P HD',
   quality720: '720P',

@@ -9,7 +9,7 @@ import type { MediaItem, ParseResult, Settings } from '@shared/types'
 
 const api = {
   download: { enqueue: vi.fn() },
-  history: { downloadedKeys: vi.fn(), onDownloadsChanged: vi.fn(() => () => {}) },
+  history: { convert: vi.fn(), downloadedKeys: vi.fn(), onDownloadsChanged: vi.fn(() => () => {}) },
   parseMore: vi.fn(),
   streamInfo: vi.fn()
 }
@@ -22,7 +22,6 @@ const settings = {
   downloadDir: '/downloads',
   defaultQn: 80,
   defaults: DEFAULT_OPTIONS,
-  duplicateAction: 'ask',
   naming: DEFAULT_TEMPLATES,
   rememberLast: false
 } satisfies Partial<Settings>
@@ -293,4 +292,40 @@ describe('选择窗口', () => {
     expect(api.download.enqueue).toHaveBeenCalledOnce()
     expect(api.download.enqueue).toHaveBeenCalledWith(expect.objectContaining({ items: [second] }), undefined)
   })
+})
+
+it('仅剩历史记录时，可先转换本地文件，也可确认重复下载', async () => {
+  await open(false, { defaultSelected: [first.key] })
+  await clickButton('下载 1 项')
+  expect(api.download.enqueue).not.toHaveBeenCalled()
+  await clickButton('转换格式')
+  expect(api.history.convert).toHaveBeenCalledWith({ key: first.key })
+  expect(api.download.enqueue).not.toHaveBeenCalled()
+  await clickButton('仍然下载')
+  expect(api.download.enqueue.mock.calls[0][0].items).toEqual([first])
+})
+
+it('仍然下载遇到暂停任务时，提示状态并继续原任务', async () => {
+  const showDialog = vi.fn().mockResolvedValue({ response: 0 })
+  vi.doMock('../../../main/windows', () => ({ showDialog }))
+  vi.doMock('../../../main/bili/lists', () => ({ expandLazy: async (items: MediaItem[]) => items }))
+  vi.doMock('../../../main/youtube/service', () => ({ youtube: vi.fn() }))
+  try {
+    const { makeEnqueue } = await import('../../../main/enqueue')
+    const manager = {
+      enqueue: () => ({ skipped: [{ key: first.key, taskId: 'paused' }] }),
+      list: () => [{ id: 'paused', title: first.title, status: 'paused' }],
+      resumeMany: vi.fn()
+    }
+    api.download.enqueue.mockImplementationOnce(makeEnqueue(manager as unknown as Parameters<typeof makeEnqueue>[0]))
+    await open(false, { defaultSelected: [first.key] })
+    await clickButton('下载 1 项')
+    await clickButton('仍然下载')
+    expect(showDialog.mock.calls[0][0].detail).toContain('已暂停')
+    expect(manager.resumeMany).toHaveBeenCalledWith(['paused'])
+  } finally {
+    vi.doUnmock('../../../main/windows')
+    vi.doUnmock('../../../main/bili/lists')
+    vi.doUnmock('../../../main/youtube/service')
+  }
 })

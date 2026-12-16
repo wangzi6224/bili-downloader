@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '{count} attività già presenti. La ripresa usa account e impostazioni originali.',
+  incompatibleStreams: 'Conversione interrotta. Sottotitoli o allegati incompatibili: {streams}',
+  convert: 'Converti',
+  convertHint: 'MP4 / MKV per il remux, M4A / WAV per estrarre audio. Nuovo file nella stessa cartella.',
   qualityBest: 'Massima disponibile',
   quality1080: '1080P HD',
   quality720: '720P HD',

@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '미완료 항목 {count}개가 이미 있습니다. 재개하거나 다시 다운로드하면 기존 계정과 설정을 사용합니다.',
+  incompatibleStreams: '자막 또는 첨부 파일을 유지할 수 없어 변환을 중지했습니다: {streams}',
+  convert: '형식 변환',
+  convertHint: 'MP4 / MKV는 리먹싱, M4A / WAV는 오디오 추출입니다. 원본 폴더에 새 파일로 저장합니다.',
   qualityBest: '최고 화질',
   quality1080: '1080P 고화질',
   quality720: '720P HD',

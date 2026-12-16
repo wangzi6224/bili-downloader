@@ -20,7 +20,7 @@ import { AbortError, CooldownError, isRetryable, NeedsUserError, retryDelay, toD
 import { placeSidecars } from './extras'
 import type { accounts as accountRegistry } from '../auth/accounts'
 import { driverFor, type DriverContext, type FilesAcquired } from './drivers'
-import { uniquePath } from './filename'
+import { reserveOutput, releaseOutput } from './filename'
 import { canEmbedCover } from './formats'
 import { mux } from './mux'
 
@@ -88,8 +88,6 @@ export class DownloadManager extends EventEmitter {
   private tasks: TaskInfo[]
   private running = new Map<string, AbortController>()
   private canceled = new Set<string>()
-  /** 正在合并的任务已经选定的成品路径：文件要等合并完才出现，同名的任务同时合并时不能挑到同一个名字 */
-  private claimed = new Set<string>()
   private retryTimers = new Map<string, NodeJS.Timeout>()
   /** 手动去水印期间被彻底删除的任务：等 ffmpeg 退出、不再占用文件后再删成品 */
   private purgeAfter = new Map<string, TaskInfo>()
@@ -678,7 +676,7 @@ export class DownloadManager extends EventEmitter {
   ): Promise<{ outputPath: string; extraPaths: string[]; relBase: string; size: number }> {
     this.patch(t, { status: 'merging' })
     const { relBase, base } = this.outputBase(t, plan.quality, plan.codec)
-    const dir = uniquePath(base, '', (p) => this.claimed.has(p))
+    const dir = reserveOutput(base, '')
     claim(dir)
     if (t.tmpOutput) rmSync(t.tmpOutput, { recursive: true, force: true })
     const staging = `${dir}.${t.id.slice(0, 8)}.tmp`
@@ -738,7 +736,7 @@ export class DownloadManager extends EventEmitter {
 
       check()
       if ('files' in plan) {
-        const saved = await this.saveFiles(t, plan, ac.signal, (dir) => this.claimed.add((claimed = dir)))
+        const saved = await this.saveFiles(t, plan, ac.signal, (dir) => { claimed = dir })
         produced = saved
         // 保存期间被删除了：不能再标记完成、记进下载历史
         if (this.canceled.has(t.id)) throw new AbortError()
@@ -793,8 +791,8 @@ export class DownloadManager extends EventEmitter {
       this.patch(t, { status: 'merging' })
       const { relBase, base } = this.outputBase(t, plan.quality, codec)
       const format = plan.format
-      const out = uniquePath(base, `.${format}`, (p) => this.claimed.has(p))
-      this.claimed.add((claimed = out))
+      const out = reserveOutput(base, `.${format}`)
+      claimed = out
       // 上次合并到一半退出了应用，留下的半成品先删掉
       if (t.tmpOutput) rmSync(t.tmpOutput, { recursive: true, force: true })
       this.patch(t, { tmpOutput: `${out}.tmp` })
@@ -862,7 +860,7 @@ export class DownloadManager extends EventEmitter {
         this.patch(t, { status: 'error', error: message, speed: 0 })
       }
     } finally {
-      if (claimed) this.claimed.delete(claimed)
+      if (claimed) releaseOutput(claimed)
       // 同一任务被暂停又继续时，不能删掉之后那次 run 的控制器
       if (this.running.get(t.id) === ac) this.running.delete(t.id)
       if (this.canceled.delete(t.id)) {

@@ -1,4 +1,8 @@
 export default {
+  existingTasks: '已有 {count} 项未完成，未重复添加。继续或重新下载将沿用原任务的账号和设置。',
+  incompatibleStreams: '目标格式不支持保留这些字幕或附件，已停止转换：{streams}',
+  convert: '转换格式',
+  convertHint: 'MP4 / MKV 仅换封装，M4A / WAV 提取音频。另存到原目录，保留原文件。',
   qualityBest: '最高可用',
   quality1080: '1080P 高清',
   quality720: '720P 准高清',

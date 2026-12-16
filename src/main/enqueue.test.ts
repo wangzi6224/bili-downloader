@@ -5,19 +5,20 @@ import type { DownloadManager } from './download/manager'
 import type { VerificationRunner } from './verification'
 import { inAuthScope, PARTITION } from './auth/scope'
 
-const h = vi.hoisted(() => ({ expandLazy: vi.fn(), send: vi.fn(), ytExpand: vi.fn(), youtube: vi.fn() }))
+const h = vi.hoisted(() => ({ expandLazy: vi.fn(), showDialog: vi.fn(), send: vi.fn(), ytExpand: vi.fn(), youtube: vi.fn() }))
 vi.mock('./bili/lists', () => ({ expandLazy: h.expandLazy }))
 vi.mock('./youtube/service', () => ({ youtube: h.youtube }))
-vi.mock('./windows', () => ({ send: h.send }))
+vi.mock('./windows', () => ({ send: h.send, showDialog: h.showDialog }))
 const { makeEnqueue } = await import('./enqueue')
 
 const item = (key: string, extra: Partial<MediaItem> = {}): MediaItem => ({ key, kind: 'ugc', title: key, index: 1, cid: 1, ...extra })
 const REQ: EnqueueRequest = { title: '收藏夹', cover: '', kind: 'ugc', items: [item('a', { lazy: true })], options: normalizeOptions({}, 80) }
-const manager = { enqueue: vi.fn() }
+const manager = { enqueue: vi.fn(), list: vi.fn(), resumeMany: vi.fn(), redownload: vi.fn() }
 const enqueue = makeEnqueue(manager as unknown as DownloadManager)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  manager.enqueue.mockReturnValue({ skipped: [] })
   h.youtube.mockReturnValue({ expand: h.ytExpand })
 })
 
@@ -134,5 +135,45 @@ describe('YouTube 懒加载项', () => {
     await expect(enqueue(YT_REQ)).rejects.toThrow('已取消')
     expect(h.expandLazy).not.toHaveBeenCalled()
     expect(manager.enqueue).not.toHaveBeenCalled()
+  })
+})
+
+describe('已有未完成任务', () => {
+  beforeEach(() => {
+    h.expandLazy.mockResolvedValue([item('a')])
+    manager.enqueue.mockReturnValue({ skipped: [{ key: 'a', taskId: 'old' }] })
+    manager.list.mockReturnValue([{ id: 'old', title: '原视频', status: 'paused' }])
+  })
+
+  it('暂停时可继续原任务', async () => {
+    h.showDialog.mockResolvedValue({ response: 0 })
+    await enqueue(REQ)
+    expect(h.showDialog.mock.calls[0][0].detail).toContain('已暂停')
+    expect(manager.resumeMany).toHaveBeenCalledWith(['old'])
+  })
+
+  it('失败时可明确从头下载', async () => {
+    manager.list.mockReturnValue([{ id: 'old', title: '原视频', status: 'error' }])
+    h.showDialog.mockResolvedValue({ response: 1 })
+    await enqueue(REQ)
+    expect(manager.redownload).toHaveBeenCalledWith('old')
+  })
+
+  it('下载中只提示，不能重启', async () => {
+    manager.list.mockReturnValue([{ id: 'old', title: '原视频', status: 'downloading' }])
+    h.showDialog.mockResolvedValue({ response: 0 })
+    await enqueue(REQ)
+    expect(h.showDialog.mock.calls[0][0].detail).toContain('下载中')
+    expect(manager.redownload).not.toHaveBeenCalled()
+    expect(manager.resumeMany).not.toHaveBeenCalled()
+  })
+
+  it('提示期间状态变化，不清理已完成任务', async () => {
+    h.showDialog.mockImplementationOnce(async () => {
+      manager.list.mockReturnValue([{ id: 'old', status: 'done' }])
+      return { response: 1 }
+    })
+    await enqueue(REQ)
+    expect(manager.redownload).not.toHaveBeenCalled()
   })
 })

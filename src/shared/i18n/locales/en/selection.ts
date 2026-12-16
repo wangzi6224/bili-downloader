@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '{count} unfinished items already exist. Resuming or restarting uses the original accounts and settings.',
+  incompatibleStreams: 'Conversion stopped. The target cannot preserve these subtitles or attachments: {streams}',
+  convert: 'Convert format',
+  convertHint: 'MP4 / MKV remux video. M4A / WAV extract audio. A new file is saved beside the original.',
   qualityBest: 'Highest available',
   quality1080: '1080P HD',
   quality720: '720P HD',

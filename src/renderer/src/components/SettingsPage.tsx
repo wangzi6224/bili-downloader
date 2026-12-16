@@ -10,7 +10,7 @@ import {
   type NamingTemplates
 } from '@shared/naming'
 import { LANG_NAMES, LANGS, t, type LanguageSetting } from '@shared/i18n'
-import type { CloseAction, DuplicateAction, PowerMode, ThemeMode, WatermarkMode } from '@shared/types'
+import type { CloseAction, PowerMode, ThemeMode, WatermarkMode } from '@shared/types'
 import { WATERMARK_MODES } from '../aiRefine'
 import { insertAt } from '../format'
 import { useT } from '../i18n'
@@ -380,16 +380,6 @@ export function SettingsPage() {
                         {n === 0 ? t('settings.autoRetryOff') : t('settings.autoRetryN', { count: n })}
                       </option>
                     ))}
-                  </Select>
-                </Row>
-                <Row label={t('settings.duplicate')} hint={t('settings.duplicateHint')}>
-                  <Select
-                    value={s.duplicateAction}
-                    onChange={(e) => updateSettings({ duplicateAction: e.target.value as DuplicateAction })}
-                  >
-                    <option value="ask">{t('settings.duplicateAsk')}</option>
-                    <option value="skip">{t('settings.duplicateSkip')}</option>
-                    <option value="download">{t('settings.duplicateDownload')}</option>
                   </Select>
                 </Row>
               </Group>

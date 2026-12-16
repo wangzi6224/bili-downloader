@@ -1,6 +1,6 @@
 import { t, type Key } from '@shared/i18n'
 import { KIND_TYPE_LABEL, renderTemplate, type NamingTemplates } from '@shared/naming'
-import type { CodecPref, DuplicateAction, EnqueueRequest, MediaGroup, MediaItem, Paging, ParseResult, QualityOption } from '@shared/types'
+import type { CodecPref, EnqueueRequest, MediaGroup, MediaItem, Paging, ParseResult, QualityOption } from '@shared/types'
 import { actualCodec, type EditableOptions } from './viewLogic'
 
 const fallback = (qn: number, label: Key, needLogin: boolean): QualityOption => ({
@@ -134,16 +134,13 @@ export function enqueueBatches(result: ParseResult, groups: MediaGroup[], items:
     .map(({ g, items: its }) => ({ ...g.source!, items: its }))
 }
 
-/** 选中的里有下载过的：按设置直接下载、跳过它们，或者询问 */
+/** 选中的里有下载过的：由用户决定本次是否重复下载 */
 export function resolveDuplicates(
   items: MediaItem[],
-  isDownloaded: (i: MediaItem) => boolean,
-  action: DuplicateAction
+  isDownloaded: (i: MediaItem) => boolean
 ): { enqueue: MediaItem[] } | { ask: MediaItem[] } {
   const dups = items.filter(isDownloaded)
-  if (!dups.length || action === 'download') return { enqueue: items }
-  if (action === 'skip') return { enqueue: items.filter((i) => !isDownloaded(i)) }
-  return { ask: dups }
+  return dups.length ? { ask: dups } : { enqueue: items }
 }
 
 // 文件名模板 {type} 的取值，会影响已下载文件的命名，不随界面语言变

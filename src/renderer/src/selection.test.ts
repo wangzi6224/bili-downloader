@@ -106,13 +106,11 @@ describe('来源详情的下载状态', () => {
     expect(status(item('ugc:unknown', { lazy: true }))).toBe('missing')
   })
 
-  it('展开后跳过已下载分 P，其余分 P 可以继续入队', () => {
+  it('展开后只对已下载分 P 询问', () => {
     const expanded = [item('ugc:BV1:100'), item('ugc:BV1:101')]
     const downloaded = new Set(['ugc:BV1:100'])
     const exact = (entry: MediaItem) => downloaded.has(entry.key)
-    expect(resolveDuplicates(expanded, exact, 'skip')).toEqual({ enqueue: [expanded[1]] })
-    expect(resolveDuplicates(expanded, exact, 'ask')).toEqual({ ask: [expanded[0]] })
-    expect(resolveDuplicates(expanded, exact, 'download')).toEqual({ enqueue: expanded })
+    expect(resolveDuplicates(expanded, exact)).toEqual({ ask: [expanded[0]] })
   })
 })
 
@@ -285,19 +283,11 @@ describe('resolveDuplicates', () => {
   const isDownloaded = (i: MediaItem): boolean => i.key === 'b'
 
   it('没有下载过的就直接下载', () => {
-    expect(resolveDuplicates(items, () => false, 'ask')).toEqual({ enqueue: items })
+    expect(resolveDuplicates(items, () => false)).toEqual({ enqueue: items })
   })
 
-  it('设置为仍然下载时全部下载', () => {
-    expect(resolveDuplicates(items, isDownloaded, 'download')).toEqual({ enqueue: items })
-  })
-
-  it('设置为跳过时去掉下载过的', () => {
-    expect(resolveDuplicates(items, isDownloaded, 'skip')).toEqual({ enqueue: [items[0], items[2]] })
-  })
-
-  it('设置为询问时返回下载过的条目', () => {
-    expect(resolveDuplicates(items, isDownloaded, 'ask')).toEqual({ ask: [items[1]] })
+  it('手动下载时返回下载过的条目', () => {
+    expect(resolveDuplicates(items, isDownloaded)).toEqual({ ask: [items[1]] })
   })
 })
 

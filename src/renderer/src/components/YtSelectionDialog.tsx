@@ -1,3 +1,4 @@
+import { ConvertButton } from './ConvertButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
@@ -213,7 +214,7 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
 
   const start = (): void => {
     const items = selectedItems(all, selected)
-    const decision = resolveDuplicates(items, isDownloaded, settings.duplicateAction)
+    const decision = resolveDuplicates(items, isDownloaded)
     if ('ask' in decision) setDupCount(decision.ask.length)
     else void enqueue(decision.enqueue)
   }
@@ -239,7 +240,10 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
 
   const qualities = info?.qualities.length ? [ytFallbackQualities()[0], ...info.qualities] : ytFallbackQualities()
   const chosen = qualities.find((q) => q.qn === qn)
-  const selectedCount = selectedItems(all, selected).length
+  const selection = selectedItems(all, selected)
+  const selectedCount = selection.length
+  const candidates = selection
+  const video = candidates.length === 1 ? candidates[0] : undefined
   const visibleSelection = selectionSummary(visibleItems, selected)
   const downloadedCount = all.filter(isDownloaded).length
   const lazyCount = all.filter((i) => selected.has(i.key) && i.lazy).length
@@ -472,13 +476,16 @@ export function YtSelectionDialog({ result }: { result: ParseResult }) {
             {dupCount !== null ? (
               <div className="rounded-xl bg-amber-500/12 p-3 text-xs text-amber-800 dark:text-amber-200">
                 {t('selection.dupPrompt', { count: dupCount })}
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <Button size="sm" variant="primary" disabled={submitting} onClick={() => void enqueue(selectedItems(all, selected).filter((i) => !isDownloaded(i)))}>
                     {t('selection.skipThem')}
                   </Button>
                   <Button size="sm" disabled={submitting} onClick={() => void enqueue(selectedItems(all, selected))}>
                     {t('selection.downloadAnyway')}
                   </Button>
+                  {video && !video.lazy && video.kind !== 'audio' && !video.images && (
+                    <ConvertButton source={{ key: video.key }} />
+                  )}
                 </div>
               </div>
             ) : (

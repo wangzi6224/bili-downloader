@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: 'Незавершённых задач: {count}. При продолжении или перезапуске сохраняются исходные аккаунты и настройки.',
+  incompatibleStreams: 'Преобразование остановлено. Нельзя сохранить субтитры или вложения: {streams}',
+  convert: 'Сменить формат',
+  convertHint: 'MP4 / MKV — смена контейнера, M4A / WAV — извлечение звука. Новый файл сохраняется рядом с исходным.',
   qualityBest: 'Максимальное',
   quality1080: '1080P Full HD',
   quality720: '720P HD',

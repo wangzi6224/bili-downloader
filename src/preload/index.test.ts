@@ -109,6 +109,7 @@ describe('preload', () => {
     { channel: 'parseMore', call: () => api.parseMore(SOURCE, 2), args: [SOURCE, 2] },
     { channel: 'auth:chooseBrowserFolder', call: () => api.auth.chooseBrowserFolder('chrome::'), args: ['chrome::'] },
     { channel: 'parse', call: () => api.parse('watchlater', 8), args: ['watchlater', 8] },
+    { channel: 'history:convert', call: () => api.history.convert({ taskId: 'a' }), args: [{ taskId: 'a' }] },
     { channel: 'history:downloadedKeys', call: () => api.history.downloadedKeys(), args: [] },
     { channel: 'parseMore', call: () => api.parseMore(SOURCE, 2, 8), args: [SOURCE, 2, 8] },
     { channel: 'sources:prepareItems', call: () => api.sources.prepareItems([], 8), args: [[], 8] },
@@ -176,7 +177,7 @@ describe('preload', () => {
     registerVerificationIpc({ verification: {}, openExternal: vi.fn(), importYoutube: vi.fn(), verifyDouyin: vi.fn() } as never)
 
     expect([...invoked].sort()).toEqual([...h.registered].sort())
-    expect(invoked.size).toBe(121)
+    expect(invoked.size).toBe(122)
     // 每个 api 函数各用一个频道，主进程也没有重复注册
     expect(invokers).toBe(invoked.size)
     expect(new Set(h.registered).size).toBe(h.registered.length)

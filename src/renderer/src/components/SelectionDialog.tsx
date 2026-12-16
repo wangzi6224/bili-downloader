@@ -1,3 +1,4 @@
+import { ConvertButton } from './ConvertButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
@@ -300,7 +301,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
   const start = async (): Promise<void> => {
     const items = selectedItems(all, selected)
     if (!fromSource) {
-      const decision = resolveDuplicates(items, isDownloaded, settings.duplicateAction)
+      const decision = resolveDuplicates(items, isDownloaded)
       if ('ask' in decision) setDupPrompt({ count: decision.ask.length })
       else void enqueue(decision.enqueue)
       return
@@ -318,7 +319,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
       const keys = new Set(await api.history.downloadedKeys())
       if (useStore.getState().parse !== result) return
       const exact = (item: MediaItem): boolean => keys.has(item.key)
-      const decision = resolveDuplicates(prepared.items, exact, settings.duplicateAction)
+      const decision = resolveDuplicates(prepared.items, exact)
       if ('ask' in decision) {
         setDupPrompt({ count: decision.ask.length, prepared })
       } else {
@@ -353,7 +354,10 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
   const qualities = info?.qualities ?? (infoError ? FALLBACK : [])
   const chosen = qualities.find((q) => q.qn === qn)
   const showList = groups.length > 1 || all.length > 1 || Boolean(filter) || (fromSource && !!paging?.hasMore)
-  const selectedCount = selectedItems(all, selected).length
+  const selection = selectedItems(all, selected)
+  const selectedCount = selection.length
+  const candidates = dupPrompt?.prepared?.items ?? selection
+  const video = candidates.length === 1 ? candidates[0] : undefined
   const visibleSelection = selectionSummary(visibleItems, selected)
   const hiddenSelected = selectedCount - visibleSelection.count
   const selectLabel = filter.trim() ? 'selection.selectAllFiltered' : paging?.hasMore ? 'selection.selectAllLoaded' : 'selection.selectAll'
@@ -675,7 +679,7 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
             ) : dupPrompt ? (
               <div className="rounded-xl bg-amber-500/12 p-3 text-xs text-amber-800 dark:text-amber-200">
                 {t('selection.dupPrompt', { count: dupPrompt.count })}
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     variant="primary"
@@ -687,6 +691,9 @@ export function SelectionDialog({ result, fromSource = false }: { result: ParseR
                   <Button size="sm" disabled={submitting} onClick={() => void confirmDuplicates(false)}>
                     {t('selection.downloadAnyway')}
                   </Button>
+                  {video && !video.lazy && video.kind !== 'audio' && !video.images && (
+                    <ConvertButton source={{ key: video.key }} />
+                  )}
                 </div>
               </div>
             ) : (

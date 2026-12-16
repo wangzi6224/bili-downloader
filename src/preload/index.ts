@@ -137,6 +137,7 @@ const api: BiliApi = {
     speed: () => invoke('wm:speed')
   },
   history: {
+    convert: (source) => invoke('history:convert', source),
     downloadedKeys: () => invoke('history:downloadedKeys'),
     onDownloadsChanged: on('history:downloadsChanged'),
     clearDownloads: () => invoke('history:clearDownloads'),

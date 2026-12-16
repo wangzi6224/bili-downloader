@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   // electron
   readText: vi.fn(),
   writeText: vi.fn(),
+  showMessageBox: vi.fn(),
+  downloadRecords: vi.fn(),
   showOpenDialog: vi.fn(),
   showItemInFolder: vi.fn(),
   // ./auth/*
@@ -86,7 +88,7 @@ vi.mock('electron', () => ({
     }
   },
   clipboard: { readText: h.readText, writeText: h.writeText },
-  dialog: { showOpenDialog: h.showOpenDialog },
+  dialog: { showMessageBox: h.showMessageBox, showOpenDialog: h.showOpenDialog },
   shell: { showItemInFolder: h.showItemInFolder }
 }))
 vi.mock('./auth/authGuard', () => ({
@@ -114,6 +116,7 @@ vi.mock('./net/network', () => ({ networkStatus: h.networkStatus }))
 vi.mock('./history', () => ({
   clearDownloads: h.clearDownloads,
   clearParses: h.clearParses,
+  downloadRecords: h.downloadRecords,
   downloadedKeys: h.downloadedKeys,
   parseRecords: h.parseRecords,
   recordParse: h.recordParse,
@@ -240,7 +243,7 @@ describe('返回值包装', () => {
 
   it('每个频道只注册一次', () => {
     expect(h.registered).toHaveLength(h.handlers.size)
-    expect(h.handlers.size).toBe(82)
+    expect(h.handlers.size).toBe(83)
   })
 })
 
@@ -963,4 +966,22 @@ describe('去水印', () => {
     expect(speed.ai.basis).toBe('default')
     expect(speed.ai.ratio).toHaveLength(2)
   })
+})
+
+it('从历史选择仍然存在的视频，取消转换不生成文件', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'convert-ipc-'))
+  try {
+    const path = join(dir, 'sample.mp4')
+    writeFileSync(path, '')
+    h.downloadRecords.mockReturnValue([{ key: 'a', path, at: 1 }, { key: 'a', path: path + '.mkv', at: 2 }])
+    h.showMessageBox.mockResolvedValue({ response: 4 })
+    await data('history:convert', { key: 'a' })
+    expect(h.showMessageBox.mock.calls[0].at(-1).detail).toContain(path + '\n')
+    expect(h.showItemInFolder).not.toHaveBeenCalled()
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
 })

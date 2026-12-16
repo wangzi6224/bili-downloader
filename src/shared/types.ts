@@ -482,9 +482,6 @@ export type PowerMode = 'off' | 'system' | 'display'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
-/** 选中的内容里有已经下载过的 */
-export type DuplicateAction = 'ask' | 'skip' | 'download'
-
 /** 点窗口关闭按钮时：每次询问、隐藏到后台、完全退出 */
 export type CloseAction = 'ask' | 'background' | 'quit'
 
@@ -623,7 +620,6 @@ export interface Settings {
   defaults: Omit<DownloadOptions, 'qn'>
   rememberLast: boolean
   naming: NamingTemplates
-  duplicateAction: DuplicateAction
   danmaku: { fontSize: number; opacity: number; duration: number }
   clipboardWatch: boolean
   /** 每个文件同时开几个连接分段下载 */
@@ -962,6 +958,7 @@ export interface BiliApi {
   }
   history: {
     /** 已下载过的条目 key */
+    convert(source: { taskId: string } | { key: string }): Promise<void>
     downloadedKeys(): Promise<string[]>
     onDownloadsChanged(cb: () => void): () => void
     clearDownloads(): Promise<void>

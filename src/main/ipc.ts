@@ -1,4 +1,5 @@
 import { clipboard, dialog, ipcMain, shell } from 'electron'
+import { convertVideo, findVideo, formats } from './download/convert'
 import { randomBytes } from 'node:crypto'
 import type {
   AccountSourceCategory,
@@ -48,6 +49,7 @@ import type { Updater } from './update/updater'
 import {
   clearDownloads,
   clearParses,
+  downloadRecords,
   downloadedKeys,
   parseRecords,
   recordParse,
@@ -320,6 +322,22 @@ export function registerIpc({ manager, subs, mcp, agents, enqueue, updater, acco
     })
   })
 
+  handle('history:convert', async (source: { taskId: string } | { key: string }) => {
+    const paths = 'taskId' in source
+      ? manager.list().filter(task => task.id === source.taskId && task.status === 'done').map(task => task.outputPath ?? '')
+      : downloadRecords().filter(record => record.key === source.key).sort((a, b) => b.at - a.at).map(record => record.path)
+    const input = await findVideo(paths)
+    const opts = {
+      message: t('selection.convert'),
+      detail: input + '\n' + t('selection.convertHint'),
+      buttons: [...formats, t('tasks.cancel')],
+      cancelId: formats.length
+    }
+    const win = getMainWindow()
+    const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    const format = formats[response]
+    if (format) shell.showItemInFolder(await convertVideo(input, format))
+  })
   handle('history:downloadedKeys', () => downloadedKeys())
   handle('history:clearDownloads', () => clearDownloads())
   handle('history:parses', () => parseRecords())

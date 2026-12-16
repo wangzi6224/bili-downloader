@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '未完了の {count} 件は追加済みです。再開・再ダウンロードには元のアカウントと設定を使います。',
+  incompatibleStreams: '字幕や添付ファイルを保持できないため変換を中止しました：{streams}',
+  convert: '形式を変換',
+  convertHint: 'MP4 / MKV は再多重化、M4A / WAV は音声抽出。元のファイルと同じ場所に別名で保存します。',
   qualityBest: '最高画質',
   quality1080: '1080P 高画質',
   quality720: '720P 準高画質',

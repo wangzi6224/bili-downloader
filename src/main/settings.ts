@@ -17,7 +17,6 @@ function defaults(): Settings {
     defaults: { ...DEFAULT_OPTIONS },
     rememberLast: true,
     naming: { ...DEFAULT_TEMPLATES },
-    duplicateAction: 'ask',
     danmaku: { fontSize: 25, opacity: 0.8, duration: 8 },
     clipboardWatch: true,
     threads: 4,

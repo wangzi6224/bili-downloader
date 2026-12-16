@@ -8,6 +8,7 @@ import { click, findButton, getButton, mount, typeInto, type Mounted } from './t
 
 const api = {
   platform: 'darwin',
+  history: { convert: vi.fn() },
   showInFolder: vi.fn(),
   settings: { set: vi.fn() },
   download: { pause: vi.fn(), pauseMany: vi.fn(), resumeMany: vi.fn(), remove: vi.fn(), pauseAll: vi.fn(), resumeAll: vi.fn(), clearFinished: vi.fn() },
@@ -248,4 +249,10 @@ describe('空状态', () => {
     expect(text()).toContain('按 ⌘V 粘贴到上方的链接输入框。')
     expect(text()).not.toContain(y1.title)
   })
+})
+
+it('已完成的视频可以直接转换', async () => {
+  await render('bili', [b2])
+  await click(getButton(m.container, '转换格式'))
+  expect(api.history.convert).toHaveBeenCalledWith({ taskId: b2.id })
 })

@@ -27,7 +27,7 @@ const youtube: YoutubeSettings = {
   defaults: { ...DEFAULT_OPTIONS, yt: { ...DEFAULT_YT_OPTIONS } }
 }
 const settings = (extra: Partial<Settings> = {}): Settings =>
-  ({ youtube, naming: DEFAULT_TEMPLATES, duplicateAction: 'ask', rememberLast: false, ...extra }) as Settings
+  ({ youtube, naming: DEFAULT_TEMPLATES, rememberLast: false, ...extra }) as Settings
 
 const video = (id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem => ({
   key: `yt:${id}`, kind: 'youtube', title, index: Number(id.replace(/\D/g, '')) || 1, cid: 0, ytId: id, ...extra
@@ -387,16 +387,19 @@ describe('重复下载', () => {
     expect(text()).not.toContain('已经下载过')
   })
 
-  it('设置为跳过时直接跳过；全是下载过的就只关闭', async () => {
-    await open(playlist({ defaultSelected: [v2.key] }), { duplicateAction: 'skip' })
+  it('旧设置为跳过时也要询问', async () => {
+    await open(playlist({ defaultSelected: [v2.key] }), { duplicateAction: 'skip' } as Partial<Settings>)
     await click(getButton(m.container, '下载 1 项'))
     expect(api.yt.enqueue).not.toHaveBeenCalled()
+    await click(getButton(m.container, '跳过它们'))
     expect(useStore.getState().ytParse).toBeNull()
   })
 
-  it('设置为下载时不询问', async () => {
-    await open(playlist({ defaultSelected: [v1.key, v2.key] }), { duplicateAction: 'download' })
+  it('旧设置为下载时也要询问', async () => {
+    await open(playlist({ defaultSelected: [v1.key, v2.key] }), { duplicateAction: 'download' } as Partial<Settings>)
     await click(getButton(m.container, '下载 2 项'))
+    expect(api.yt.enqueue).not.toHaveBeenCalled()
+    await click(getButton(m.container, '仍然下载'))
     expect(api.yt.enqueue.mock.calls[0][0].items).toEqual([v1, v2])
   })
 })

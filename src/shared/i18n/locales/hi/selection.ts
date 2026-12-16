@@ -1,6 +1,10 @@
 import type { Messages } from '../types'
 
 export default {
+  existingTasks: '{count} अधूरे कार्य पहले से हैं। फिर से शुरू करने पर मूल खाते और सेटिंग लागू होंगी।',
+  incompatibleStreams: 'रूपांतरण रुका। ये सबटाइटल या अटैचमेंट नहीं रखे जा सकते: {streams}',
+  convert: 'फ़ॉर्मैट बदलें',
+  convertHint: 'MP4 / MKV से कंटेनर बदलें या M4A / WAV से ऑडियो निकालें। नई फ़ाइल मूल फ़ोल्डर में सहेजी जाएगी।',
   qualityBest: 'सर्वोच्च उपलब्ध',
   quality1080: '1080P HD',
   quality720: '720P HD',

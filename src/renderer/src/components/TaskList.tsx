@@ -1,3 +1,4 @@
+import { ConvertButton } from './ConvertButton'
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   ArrowDown,
@@ -224,7 +225,10 @@ function TaskRow({ t: task, now, nested = false }: { t: TaskInfo; now: number; n
             />
           )}
           {task.status === 'done' && task.outputPath && !manual && isVideoTask(task) && (
-            <IconButton icon={WatermarkOff} label={t('tasks.removeWatermark')} onClick={() => useStore.getState().set({ watermarkTaskId: task.id })} />
+            <>
+              <ConvertButton source={{ taskId: task.id }} />
+              <IconButton icon={WatermarkOff} label={t('tasks.removeWatermark')} onClick={() => useStore.getState().set({ watermarkTaskId: task.id })} />
+            </>
           )}
           {finished && !manual && (
             <IconButton icon={X} label={t('tasks.removeFromList')} onClick={() => removeTasks([task.id], false)} />
