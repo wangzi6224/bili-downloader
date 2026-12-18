@@ -1,6 +1,7 @@
 import { t } from '@shared/i18n'
 import { parseInput, type Target } from '@shared/parseUrl'
-import type { AuthState } from '@shared/types'
+import { DEFAULT_OPTIONS } from '@shared/options'
+import type { AuthState, CodecPref } from '@shared/types'
 import { authScope } from '../auth/scope'
 import type { BiliLookup, Comment, SearchVideo, VideoDetail } from '../bili/lookup'
 import type { SubtitleLine, SubtitleTrack, ViewPoint } from '../bili/subtitle'
@@ -25,7 +26,7 @@ import type { ToolDefinition } from './tools'
 const contentNotice = (): string => t('mcpLookup.contentNotice')
 
 const CACHE_TTL = 10 * 60_000
-const MAX_DETAILS = 100
+const MAX_DETAILS = 200
 const MAX_SUBTITLES = 20
 
 /** numResults 到这个数就是 B站的上限，不是真实总数 */
@@ -63,6 +64,28 @@ const DURATIONS = { under_10m: 1, '10_30m': 2, '30_60m': 3, over_60m: 4 } as con
 const DURATION_NAMES = Object.keys(DURATIONS) as (keyof typeof DURATIONS)[]
 const TRANSCRIPT_PARTS = ['summary', 'chapters', 'subtitle'] as const
 const SORTS = ['hot', 'time'] as const
+const DURATION_SCOPES = ['first', 'total'] as const
+type BestQuality = Awaited<ReturnType<BiliLookup['fetchBestQuality']>>
+type Ranked = { video: SearchVideo; score?: number }
+
+function selectionOptions(args: Args) {
+  const minDuration = optionalInt(args, 'min_duration', 0, Number.MAX_SAFE_INTEGER, 0)
+  const scope = optionalEnum(args, 'duration_scope', DURATION_SCOPES, 'first')
+  const minShortSide = optionalInt(args, 'min_short_side', 0, Number.MAX_SAFE_INTEGER, 0)
+  const excludeCollections = optionalBool(args, 'exclude_collections', false)
+  const firstMin = scope === 'first' ? minDuration : 0
+  const quality = optionalBool(args, 'include_quality', false) || minShortSide > 0
+  const strings = (key: string) => (optionalStrings(args, key) ?? []).map((s) => s.trim()).filter(Boolean)
+  return {
+    compact: optionalBool(args, 'compact', false),
+    excludeDownloaded: optionalBool(args, 'exclude_downloaded', false),
+    excludeTitles: strings('exclude_title_keywords').map((s) => s.toLowerCase()),
+    categories: new Set(strings('categories')),
+    totalMin: scope === 'total' ? minDuration : 0,
+    firstMin, minShortSide, excludeCollections, quality,
+    parts: optionalBool(args, 'include_parts', false) || excludeCollections || firstMin > 0 || quality
+  }
+}
 
 const isClientOrder = (o: string): o is ClientOrder => (CLIENT_ORDERS as readonly string[]).includes(o)
 
@@ -118,6 +141,16 @@ export const lookupDefinitions = (): ToolDefinition[] => {
           pool: { type: 'integer', minimum: POOL_MIN, maximum: POOL_MAX, description: t('mcpLookup.searchPool', { n: POOL_DEFAULT }) },
           weights: weightsSchema(t('mcpLookup.searchWeights', { max: MAX_WEIGHT })),
           duration: { type: 'string', enum: DURATION_NAMES, description: t('mcpLookup.searchDuration') },
+          exclude_downloaded: { type: 'boolean', description: t('mcpLookup.excludeDownloaded') },
+          include_parts: { type: 'boolean', description: t('mcpLookup.includeParts') },
+          include_quality: { type: 'boolean', description: t('mcpLookup.includeQuality') },
+          compact: { type: 'boolean', description: t('mcpLookup.compact') },
+          min_duration: { type: 'integer', minimum: 0, description: t('mcpLookup.minDuration') },
+          duration_scope: { type: 'string', enum: DURATION_SCOPES, description: t('mcpLookup.durationScope') },
+          min_short_side: { type: 'integer', minimum: 0, description: t('mcpLookup.minShortSide') },
+          exclude_collections: { type: 'boolean', description: t('mcpLookup.excludeCollections') },
+          exclude_title_keywords: { type: 'array', items: { type: 'string' }, description: t('mcpLookup.excludeTitles') },
+          categories: { type: 'array', items: { type: 'string' }, description: t('mcpLookup.categories') },
           published_after: { type: 'string', description: t('mcpLookup.searchAfter') },
           published_before: { type: 'string', description: t('mcpLookup.searchBefore') }
         },
@@ -213,6 +246,8 @@ export class LookupTools {
   private lane: Lane
   private now: () => number
   private details: TtlCache<VideoDetail>
+  private qualities: TtlCache<BestQuality>
+  private codecOrder: () => CodecPref[]
   private players: TtlCache<Player>
   private subtitles: TtlCache<SubtitleLine[]>
   private pools: TtlCache<Pool>
@@ -227,11 +262,14 @@ export class LookupTools {
   constructor(
     private api: BiliLookup,
     private authState: () => Promise<AuthState>,
-    opts: { now?: () => number; gapMs?: number; timeoutMs?: number } = {}
+    opts: { now?: () => number; gapMs?: number; timeoutMs?: number; codecOrder?: () => CodecPref[] } = {},
+    private downloadedKeys: () => string[] = () => []
   ) {
     this.lane = new Lane(opts)
     this.now = opts.now ?? Date.now
+    this.codecOrder = opts.codecOrder ?? (() => DEFAULT_OPTIONS.codecOrder)
     this.details = new TtlCache(CACHE_TTL, MAX_DETAILS, opts.now)
+    this.qualities = new TtlCache(CACHE_TTL, MAX_DETAILS, opts.now)
     this.players = new TtlCache(CACHE_TTL, MAX_DETAILS, opts.now)
     this.subtitles = new TtlCache(CACHE_TTL, MAX_SUBTITLES, opts.now)
     this.pools = new TtlCache(CACHE_TTL, POOLS_CACHED, opts.now)
@@ -254,7 +292,12 @@ export class LookupTools {
 
   private detail(ref: { bvid?: string; aid?: number }): Promise<VideoDetail> {
     const key = `${authScope().partition}:${ref.bvid ?? `av${ref.aid}`}`
-    return this.details.get(key, () => this.lane.run(() => this.api.fetchVideoDetail(ref)))
+    return this.details.get(key, () => this.lane.run(async () => {
+      const detail = await this.api.fetchVideoDetail(ref)
+      // 验证共享 Promise 的结果。BV 不符时所有等待者都收到失败，TtlCache 会移除该项。
+      if (ref.bvid && detail.bvid !== ref.bvid) throw new Error(t('mcpLookup.videoMismatch', { bvid: ref.bvid }))
+      return detail
+    }))
   }
 
   /** 一个 BV 号的详情，下载单个视频时取标题和封面用 */
@@ -266,26 +309,33 @@ export class LookupTools {
    * 把下载用的视频列表换成 BV 号。带 BV 号的不用请求接口，短链和 av 号要查，排在检索通道里。
    * 查不出来的放进 rejected；风控或登录失效时接着查只会继续失败，直接抛出
    */
-  async resolveBvids(list: string[]): Promise<{ bvids: string[]; rejected: string[] }> {
+  async resolveBvids(list: string[], fromUrl = false) {
     const parsed = list.map((raw) => ({ raw, target: parseInput(raw) }))
     const lookups = parsed.filter(({ target: t }) => t?.type === 'short' || (t?.type === 'ugc' && !t.bvid))
     if (lookups.length > MAX_RESOLVE) throw invalid(t('mcpLookup.resolveTooMany', { max: MAX_RESOLVE }))
     const bvids: string[] = []
     const rejected: string[] = []
+    const pages = new Map<string, Set<number>>()
     for (const { raw, target } of parsed) {
-      if (target?.type === 'ugc' && target.bvid) {
-        bvids.push(target.bvid)
-        continue
-      }
       try {
-        const ref = await this.videoRef(raw)
-        bvids.push(ref.bvid ?? (await this.detail(ref)).bvid)
+        const ref = target?.type === 'ugc' ? target : await this.videoRef(raw)
+        if (fromUrl && (!ref.page || !Number.isSafeInteger(ref.page) || ref.page < 1)) {
+          rejected.push(raw)
+          continue
+        }
+        const bv = ref.bvid ?? (await this.detail(ref)).bvid
+        bvids.push(bv)
+        if (fromUrl) {
+          const selected = pages.get(bv) ?? new Set<number>()
+          selected.add(ref.page!)
+          pages.set(bv, selected)
+        }
       } catch (e) {
         if (stopsBatch(e)) throw e
         rejected.push(raw)
       }
     }
-    return { bvids, rejected }
+    return { bvids, rejected, pages }
   }
 
   private keyword(args: Args): string {
@@ -301,6 +351,7 @@ export class LookupTools {
     const order = optionalEnum(args, 'order', ORDERS, 'totalrank')
     const pool = optionalInt(args, 'pool', POOL_MIN, POOL_MAX, POOL_DEFAULT)
     const weights = parseWeights(args.weights, 'weights')
+    const selection = selectionOptions(args)
     const duration = args.duration === undefined || args.duration === null ? undefined : requireEnum(args, 'duration', DURATION_NAMES)
     const after = optionalDay(args, 'published_after')
     const before = optionalDay(args, 'published_before')
@@ -316,7 +367,7 @@ export class LookupTools {
     const hints: string[] = []
     let total: number
     let pages: number
-    let videos: { video: SearchVideo; score?: number }[]
+    let videos: Ranked[]
     let extra: Record<string, unknown> = {}
     if (isClientOrder(order)) {
       const p = await this.candidates(filters, pool)
@@ -336,7 +387,8 @@ export class LookupTools {
       videos = r.list.map((video) => ({ video }))
     }
     if (total >= RESULT_CAP) hints.push(t('mcpLookup.totalCapped', { cap: RESULT_CAP }))
-    if (videos.length) hints.push(t('mcpLookup.downloadTip'))
+    const selected = await this.selectPage(videos, selection)
+    if (selected.videos.length) hints.push(t('mcpLookup.downloadTip'))
     return {
       content_notice: contentNotice(),
       total,
@@ -345,25 +397,76 @@ export class LookupTools {
       ...extra,
       page,
       next_page: page < pages && page < MAX_PAGE ? page + 1 : null,
-      videos: videos.map(({ video: v, score }) => ({
-        bvid: v.bvid,
-        url: videoUrl(v.bvid),
-        title: v.title,
-        author: v.author,
-        mid: v.mid,
-        category: v.category,
-        tags: v.tags.slice(0, SEARCH_TAGS),
-        description: brief(v.description, SEARCH_DESC),
-        duration: v.duration,
-        pubdate: beijing(v.pubdate),
-        play: v.play,
-        danmaku: v.danmaku,
-        comments: v.comments,
-        favorites: v.favorites,
-        like: v.like,
-        score
-      })),
+      ...selected,
       hint: joinHints(hints)
+    }
+  }
+
+  /** 先切页再过滤。下载历史每次重读，详情和画质按会话缓存，只有过了前一层才联网。 */
+  private async selectPage(page: Ranked[], opts: ReturnType<typeof selectionOptions>) {
+    // 一页快照，防止探测期间修改设置导致同页使用不同编码偏好。
+    const codecOrder = opts.quality ? [...this.codecOrder()] : undefined
+    const done = new Set<string>()
+    for (const key of this.downloadedKeys()) {
+      const [kind, bv, cid] = key.split(':')
+      if (kind === 'ugc' && cid) done.add(bv)
+    }
+    const videos: Record<string, unknown>[] = []
+    const failures: { bvid: string; code: string; message: string }[] = []
+    let unchecked = 0
+    let stopped = false
+    for (const { video: v, score } of page) {
+      const downloaded = done.has(v.bvid)
+      if (opts.excludeDownloaded && downloaded) continue
+      if (opts.excludeTitles.some((word) => v.title.toLowerCase().includes(word))) continue
+      if (opts.categories.size && (!v.category || !opts.categories.has(v.category))) continue
+      if ((v.duration ?? 0) < opts.totalMin) continue
+      const row: Record<string, unknown> = {
+        bvid: v.bvid, title: v.title, author: v.author, category: v.category, duration: v.duration, downloaded
+      }
+      if (!opts.compact) Object.assign(row, {
+        url: videoUrl(v.bvid), mid: v.mid, tags: v.tags.slice(0, SEARCH_TAGS),
+        description: brief(v.description, SEARCH_DESC), pubdate: beijing(v.pubdate),
+        play: v.play, danmaku: v.danmaku, comments: v.comments, favorites: v.favorites, like: v.like, score
+      })
+      if (opts.parts) {
+        if (stopped) {
+          unchecked++
+          continue
+        }
+        Object.assign(row, { parts: null, first_part_duration: null, is_collection: null })
+        if (opts.quality) Object.assign(row, { max_qn: null, width: null, height: null, short_side: null })
+        let detailOk = false
+        try {
+          const d = await this.detail({ bvid: v.bvid })
+          const first = d.pages.find((p) => p.page === 1)
+          if (!first || !(first.cid > 0)) throw new Error(t('mcpLookup.invalidParts', { pages: 1 }))
+          Object.assign(row, { parts: d.pages.length, first_part_duration: first.duration ?? null, is_collection: !!d.season })
+          if (opts.excludeCollections && d.season) continue
+          if ((first.duration ?? 0) < opts.firstMin) continue
+          detailOk = true
+          if (codecOrder) {
+            const key = JSON.stringify([authScope().partition, v.bvid, first.cid, codecOrder])
+            const quality = await this.qualities.get(key, () => this.lane.run(() => this.api.fetchBestQuality(v.bvid, first.cid, codecOrder)))
+            if ((quality?.short_side ?? 0) < opts.minShortSide) continue
+            if (quality) Object.assign(row, quality)
+          }
+        } catch (error) {
+          const { code, message } = describeError(error)
+          failures.push({ bvid: v.bvid, code, message: brief(message, 120) })
+          stopped = stopsBatch(error)
+          // 仅展示信息时保留候选，硬筛选所需的数据未知时不能判定为合格。
+          if (opts.minShortSide || (!detailOk && (opts.firstMin || opts.excludeCollections))) continue
+        }
+      }
+      videos.push(row)
+    }
+    return {
+      videos,
+      filtered_count: page.length - videos.length - unchecked,
+      ...(failures.length > 0 && {
+        partial: true, failed_count: failures.length, failures: failures.slice(-3), unchecked_count: unchecked
+      })
     }
   }
 
@@ -382,7 +485,9 @@ export class LookupTools {
         try {
           const second = await this.lane.run(() => this.api.searchVideos({ ...filters, page: 2, pageSize }))
           list.push(...second.list)
-        } catch {
+        } catch (error) {
+          // 登录失效、风控和验证要求必须中止整次检索，不能再用第一页发起逐条探测。
+          if (stopsBatch(error)) throw error
           partial = true
         }
       }

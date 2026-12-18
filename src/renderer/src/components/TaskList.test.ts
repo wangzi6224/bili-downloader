@@ -128,6 +128,23 @@ describe('按平台显示', () => {
   })
 })
 
+it.each(['first', 'url'])('展开 MCP 批次只看到选中的分 P（%s）', async (parts) => {
+  const { selectionFixture } = await import('../../../test/selectionFixture')
+  const f = selectionFixture()
+  try {
+    const r = await f.tools.call('download_batch', {
+      title: '选片', videos: ['BV1000000000?p=1', 'BV2000000000?p=2'], parts
+    })
+    expect(r.structuredContent?.batch_id).toBeTruthy()
+    await vi.waitFor(() => expect(f.queue.list()).toHaveLength(2))
+    await render('bili', f.queue.list())
+    await click(m.container.querySelector<HTMLButtonElement>('button[aria-expanded]')!)
+    expect(titles()).toEqual(['选片', 'BV1000000000 P1', parts === 'first' ? 'BV2000000000 P1' : 'BV2000000000 P2'])
+  } finally {
+    f.dispose()
+  }
+})
+
 it('合集可展开，搜索后行内暂停只作用于命中的单集', async () => {
   const groupTitle = '纪录片合集'
   await render('bili', [{ ...b1, groupTitle }, { ...b2, groupTitle }])

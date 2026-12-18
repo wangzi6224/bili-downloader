@@ -763,6 +763,56 @@ describe('download_batch', () => {
 describe('download_batch 的 videos', () => {
   const VIDEOS = ['BV1000000000', 'https://www.bilibili.com/video/BV2000000000?p=3']
 
+  it('first 按 BV 只取 P1，并且按 CID 查重；[1] 等价，all 保持旧行为', async () => {
+    history = ['ugc:BV1000000000:2', 'ugc:BV2000000000:1']
+    const first = await data('download_batch', { videos: VIDEOS, parts: 'first' })
+    await settle()
+    expect(queue.list().map((t) => t.item.key)).toEqual(['ugc:BV1000000000:1'])
+    expect(await data('download_batch', { videos: VIDEOS, parts: [1, 1] })).toMatchObject({ batch_id: first.batch_id, deduplicated: true })
+    const all = await data('download_batch', { videos: VIDEOS, parts: 'all' })
+    expect(all.batch_id).not.toBe(first.batch_id)
+    expect(await data('download_batch', { videos: VIDEOS })).toMatchObject({ batch_id: all.batch_id })
+  })
+
+  it('指定多个 P，顺序归一，忽略合集中的另一个 BV，缺 P 不回退', async () => {
+    deps.expandLazy.mockImplementationOnce(async (items) => [
+      ...[4, 1, 2].map((p) => ({ ...items[0], lazy: false, key: `${items[0].key}:${p}`, page: p, cid: p })),
+      { ...items[1], bvid: 'BV1sLe36hE6m', key: 'ugc:BV1sLe36hE6m:2', page: 2, cid: 2, lazy: false }
+    ])
+    const batch = await data('download_batch', { videos: VIDEOS, parts: [4, 2, 2] })
+    await settle()
+    expect(tools.batches.find(batch.batch_id)?.failed[0].item).toMatchObject({ bvid: 'BV2000000000', requestedPages: [2, 4] })
+    expect(queue.list().map((t) => t.item.key)).toEqual(['ugc:BV1000000000:2', 'ugc:BV1000000000:4'])
+    expect(await data('download_batch', { videos: VIDEOS, parts: [2, 4] })).toMatchObject({ batch_id: batch.batch_id })
+  })
+
+  it('url 模式合并同 BV 的不同 P，支持 BV 简写、完整链接和短链，拒绝未指定 P 的输入', async () => {
+    deps.expandShort.mockResolvedValueOnce({ type: 'ugc', bvid: 'BV2000000000', page: 1 })
+    const videos = ['BV1000000000?p=2', 'https://www.bilibili.com/video/BV1000000000?p=1',
+      'https://b23.tv/abc', 'BV3000000000', 'BV4000000000?p=1.5']
+    const r = await data('download_batch', { videos, parts: 'url' })
+    expect(r.rejected).toEqual(videos.slice(-2))
+    await settle()
+    expect(queue.list().map((t) => t.item.key)).toEqual(['ugc:BV1000000000:1', 'ugc:BV1000000000:2', 'ugc:BV2000000000:1'])
+    expect(deps.parseAll).not.toHaveBeenCalled()
+  })
+
+  it('单 BV 指定 P 用选中时长；详情返回错误 BV 不入队', async () => {
+    deps.fetchVideoDetail.mockResolvedValue({ bvid: VIDEOS[0], title: '单片', pages: [{ page: 2, duration: 30 }] })
+    await data('download_batch', { videos: [VIDEOS[0]], parts: [2] })
+    await settle()
+    expect(queue.list().map((t) => t.item.page)).toEqual([2])
+    expect(await error('download_batch', { videos: ['BV3000000000'], parts: 'first' })).toMatchObject({ code: 'FAILED' })
+  })
+
+  it('拒绝非法 parts 或与 url 路径混用', async () => {
+    for (const parts of [[], [0], [-1], [1.5], ['1'], Array(201).fill(1), 'bad', 3]) {
+      expect(await error('download_batch', { videos: VIDEOS, parts })).toMatchObject({ code: 'INVALID_ARGS' })
+    }
+    expect(await error('download_batch', { url: VIDEOS[0], parts: 'first' })).toMatchObject({ code: 'INVALID_ARGS' })
+    expect(deps.expandLazy).not.toHaveBeenCalled()
+  })
+
   it('多个视频合成一个批次，在后台展开，不解析链接', async () => {
     const r = await data('download_batch', { videos: VIDEOS, title: '猫视频', subdir: '搜索', options: { danmaku: true } })
     expect(r).toMatchObject({ title: '猫视频', selected: 2, dir: join(settings.downloadDir, '搜索'), rejected: undefined })

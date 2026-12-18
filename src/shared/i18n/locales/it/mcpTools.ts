@@ -47,7 +47,8 @@ export default {
     'Se il batch originale non è ancora terminato, reinviare la stessa richiesta restituisce il batch originale (deduplicated=true); con request_id puoi indicare esplicitamente la chiave di idempotenza.',
   downloadUrl: 'Lo stesso link usato con parse_link. Non si può usare insieme a videos',
   downloadVideos:
-    'Codici BV, codici av, link di video o link brevi b23.tv (ad esempio gli url nei risultati di search_videos), riuniti in un unico batch: al massimo {max}, di cui al massimo 20 link brevi e codici av. Di ogni video vengono scaricate tutte le parti e il parametro p del link non ha effetto; per i link di elenchi come raccolte e cartelle dei preferiti usa url',
+    'Codici BV, codici av, link di video o link brevi b23.tv (ad esempio gli url nei risultati di search_videos), riuniti in un unico batch: al massimo {max}, di cui al massimo 20 link brevi e codici av. Tutte le parti per impostazione predefinita. Solo parts="url" legge p; per i link di elenchi come raccolte e cartelle dei preferiti usa url',
+  downloadParts: 'Solo con videos. all (predefinito) scarica tutto, first solo P1, [2,4] P2 e P4 per video, url legge ?p=N da ogni link o BV e scarta le voci senza p valido',
   downloadBatchTitle:
     'Nome del batch per videos; con più video è anche il nome della cartella di salvataggio. Predefinito: per un video il suo titolo, per più video “N video”',
   downloadIds: 'id degli elementi restituiti da parse_link (l’id di un video indica tutte le sue parti)',

@@ -19,6 +19,18 @@ export default {
   searchWeights:
     'केवल order=quality के लिए: स्कोर के वज़न बदलें। सिर्फ़ वही आइटम दें जिन्हें बदलना है, बाकी डिफ़ॉल्ट रहते हैं और वज़न अपने आप सामान्यीकृत हो जाते हैं। relevance प्रासंगिकता (Bilibili की समग्र रैंकिंग में स्थान), play व्यू, like लाइक दर, favorite पसंदीदा दर, comment टिप्पणी दर, danmaku डैनमाकू दर, recency जितना नया उतना ऊँचा, duration जितना लंबा उतना ऊँचा (डिफ़ॉल्ट रूप से बंद)। डिफ़ॉल्ट: relevance 0.3, play 0.2, like 0.12, favorite 0.12, comment 0.06, danmaku 0.05, recency 0.15, duration 0। मान 0–{max}; जैसे recency=40 नए वीडियो को प्राथमिकता देता है',
   searchDuration: 'अवधि: 10 मिनट से कम, 10–30 मिनट, 30–60 मिनट, 60 मिनट से ज़्यादा',
+  excludeDownloaded: 'किसी भी खाते से इस डिवाइस पर कोई भाग डाउनलोड हुआ हो तो वह BV हटाएँ (downloaded)',
+  includeParts: 'हर वीडियो के parts, first_part_duration (सेकंड) और is_collection जाँचें',
+  includeQuality: 'इस खाते में P1 के लिए उपलब्ध max_qn, चौड़ाई, ऊँचाई, short_side और भागों की जानकारी लें',
+  compact: 'विवरण, टैग, URL और आँकड़े हटाएँ',
+  minDuration: 'न्यूनतम सेकंड सहित। सिर्फ़ मौजूदा पेज को फ़िल्टर करें',
+  durationScope: 'min_duration के लिए first में P1 (डिफ़ॉल्ट), total में पूरी अवधि',
+  minShortSide: 'P1 की छोटी भुजा के न्यूनतम पिक्सेल। गुणवत्ता जाँचें और अज्ञात आकार हटाएँ। उसी भाग के लिए वही खाता, qn=127 और वही कोडेक क्रम रखें',
+  excludeCollections: 'कलेक्शन वाले वीडियो हटाएँ, अलग कई भागों वाले वीडियो रखें',
+  excludeTitles: 'इनमें से कोई शब्द शीर्षक में मिले तो हटाएँ, केस न देखें',
+  categories: 'श्रेणी का नाम किसी एक से पूरा मिले',
+  videoMismatch: 'प्राप्त वीडियो {bvid} से मेल नहीं खाता। फिर से प्रयास करें।',
+  invalidParts: 'चुने गए BV के भाग ({pages}) की पुष्टि नहीं हुई',
   searchAfter: 'प्रकाशन तारीख़ इस दिन से पहले की न हो (YYYY-MM-DD, बीजिंग समय)',
   searchBefore: 'प्रकाशन तारीख़ इस दिन के बाद की न हो (YYYY-MM-DD, बीजिंग समय, उस दिन समेत)',
 
@@ -64,7 +76,7 @@ export default {
   weightValue: '{key}.{name} 0 से {max} के बीच की संख्या होनी चाहिए',
   weightsZero: '{key} के सभी वज़न 0 नहीं हो सकते',
   totalCapped: 'total, Bilibili की सीमा {cap} तक पहुँच गया है; यह असली कुल संख्या नहीं है',
-  downloadTip: 'डाउनलोड करने के लिए url को download_batch में दें; कई वीडियो videos में रखें',
+  downloadTip: 'bvid सूची download_batch के videos में दें',
   videosMissing: 'पैरामीटर videos नहीं दिया गया',
   infoTooMany: 'एक बार में अधिकतम {max} वीडियो देखे जा सकते हैं, अलग-अलग देखें',
   notAttempted: {

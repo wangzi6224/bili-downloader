@@ -75,6 +75,14 @@ describe('pickStreams', () => {
     expect(() => pickStreams({ quality: 80 }, base)).toThrow('该视频只有旧版 FLV 格式，暂不支持')
   })
 
+  it('视频地址全为空时不能选中该流，独立音频仍可下载', () => {
+    const video = { ...v(80, 7, 'avc1'), baseUrl: ' ', backupUrl: ['', '  '] }
+    const info = { ...INFO, dash: { ...INFO.dash!, video: [video] } }
+    expect(() => pickStreams(info, base)).toThrow('没有可用的视频流')
+    expect(downloadableQualities(info)).toEqual([])
+    expect(pickStreams(info, { ...base, output: 'audio' }).audio).toBeDefined()
+  })
+
   it('没有视频流时报错', () => {
     const info: PlayInfo = { quality: 80, dash: { video: [], audio: [a(30216, 67000)] } }
     expect(() => pickStreams(info, base)).toThrow('没有可用的视频流')
@@ -88,7 +96,7 @@ describe('pickStreams', () => {
   })
 
   it('没有匹配的编码时取该档第一条，认不出编码时用原始 codecs 文本', () => {
-    const info: PlayInfo = { quality: 32, dash: { video: [{ id: 32, codecs: 'vp09.00.40.08', bandwidth: 1 }], audio: null } }
+    const info: PlayInfo = { quality: 32, dash: { video: [{ id: 32, codecs: 'vp09.00.40.08', bandwidth: 1, baseUrl: 'vp9' }], audio: null } }
     const p = pickStreams(info, { ...base, output: 'video' })
     expect(p.video?.codecs).toBe('vp09.00.40.08')
     expect(p.codec).toBe('vp09.00.40.08')

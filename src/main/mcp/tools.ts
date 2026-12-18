@@ -14,6 +14,7 @@ import type { BiliLookup } from '../bili/lookup'
 import { toDiskError } from '../download/errors'
 import {
   optionalBool,
+  optionalEnum,
   optionalEnums,
   optionalInt,
   optionalString,
@@ -263,6 +264,13 @@ const definitions = (): ToolDefinition[] => [
           maxItems: MAX_VIDEOS,
           description: t('mcpTools.downloadVideos', { max: MAX_VIDEOS })
         },
+        parts: {
+          anyOf: [
+            { type: 'string', enum: ['all', 'first', 'url'] },
+            { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1, maxItems: MAX_VIDEOS }
+          ],
+          description: t('mcpTools.downloadParts')
+        },
         title: { type: 'string', maxLength: MAX_TITLE, description: t('mcpTools.downloadBatchTitle') },
         ids: { type: 'array', items: { type: 'string' }, description: t('mcpTools.downloadIds') },
         all: { type: 'boolean', description: t('mcpTools.downloadAll') },
@@ -472,7 +480,9 @@ export class McpTools implements ToolSet {
   ) {
     this.batches = new BatchManager(deps.batchFile, deps.queue, deps.expandLazy, deps.downloadedKeys, undefined, deps.accounts)
     this.cache = new ParseCache(deps.parseAll, now)
-    this.lookup = new LookupTools(deps.lookup, deps.authState, { now })
+    this.lookup = new LookupTools(deps.lookup, deps.authState, {
+      now, codecOrder: () => normalizeOptions(deps.settings().defaults).codecOrder
+    }, deps.downloadedKeys)
     this.login = new LoginTools(deps.login, (mid) => this.batches.list()
       .filter((b) => b.accountMid === mid && this.batches.state(b) === 'interrupted').map((b) => b.id), deps.accounts)
     const hooks: BatchHooks = {
@@ -726,6 +736,7 @@ export class McpTools implements ToolSet {
       if (list.length > MAX_VIDEOS) throw invalid(t('mcpTools.videosTooMany', { max: MAX_VIDEOS }))
       return this.downloadVideos(list, args)
     }
+    if (args.parts != null) throw invalid(t('mcpTools.downloadParts'))
     return this.downloadUrl(requireString(args, 'url'), args)
   }
 
@@ -734,20 +745,31 @@ export class McpTools implements ToolSet {
    * 后台展开、风控时中断续传、按每一P跳过下载过的，都和收藏夹一样处理
    */
   private async downloadVideos(list: string[], args: Args) {
+    const parts = Array.isArray(args.parts) ? args.parts : optionalEnum(args, 'parts', ['all', 'first', 'url'] as const, 'all')
+    if (Array.isArray(parts) && (!parts.length || parts.length > MAX_VIDEOS || parts.some((p) => !Number.isSafeInteger(p) || p < 1))) {
+      throw invalid(t('mcpTools.downloadParts'))
+    }
     const { downloadDir, options, subdir, skipDownloaded, requestId } = this.batchArgs(args)
     const custom = optionalString(args, 'title')
     if (custom && custom.length > MAX_TITLE) throw invalid(t('mcpTools.titleTooLong', { max: MAX_TITLE }))
-    const { bvids, rejected } = await this.lookup.resolveBvids(list)
+    const { bvids, rejected, pages } = await this.lookup.resolveBvids(list, parts === 'url')
     const unique = [...new Set(bvids)]
     if (!unique.length) {
       throw invalid(t('mcpTools.videosNone', { examples: joinList(rejected.slice(0, 3)) }))
     }
     // 只有一个视频时和直接传链接一样，用它的标题和封面；多个时后台展开才知道
     const only = unique.length === 1 ? await this.lookup.videoDetail(unique[0]) : undefined
+    const requested = (bv: string): number[] | undefined => {
+      if (parts === 'all') return undefined
+      if (parts === 'first') return [1]
+      return [...(parts === 'url' ? pages.get(bv)! : new Set<number>(parts))].sort((a, b) => a - b)
+    }
+    const selected = requested(unique[0])
+    const targets = [...unique].sort().map((bv) => parts === 'all' ? bv : [bv, requested(bv)])
     // 标题是命名变量 {series}（文件夹名）和去重指纹的一部分，和其他自动生成的标题一样固定用中文，不随界面语言变
     const title = custom ?? only?.title ?? translate('zh-CN', 'mcpTools.videosTitle', { count: unique.length })
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify(['videos', [...unique].sort(), title, options, subdir, skipDownloaded]))
+      .update(JSON.stringify(['videos', targets, title, options, subdir, skipDownloaded]))
       .digest('hex')
 
     // 这条路径不解析链接，要自己确认登录：没登录时清晰度和可下载的内容都不对
@@ -769,14 +791,18 @@ export class McpTools implements ToolSet {
       kind: 'ugc',
       options,
       dir: subdir ? join(downloadDir, subdir) : downloadDir,
-      items: unique.map((bvid, i) => lazyVideo({ bvid, title: only?.title ?? bvid, pic: only?.cover }, i + 1)),
+      items: unique.map((bvid, i) => ({
+        ...lazyVideo({ bvid, title: only?.title ?? bvid, pic: only?.cover }, i + 1),
+        requestedPages: requested(bvid)
+      })),
       skipDownloaded,
       skipped: { downloaded: 0, unavailable: 0 }
     })
     const notes = [t('mcpTools.checkProgress', { id: b.id })]
     if (rejected.length) notes.unshift(t('mcpTools.rejected', { count: rejected.length }))
     // 只有一个视频时知道时长，多个时要展开后才知道
-    const items = only?.duration ? [{ duration: only.duration } as MediaItem] : []
+    const durations = selected ? only?.pages?.filter((p) => selected.includes(p.page)) ?? [] : [only]
+    const items = durations.flatMap((p) => p?.duration ? [{ duration: p.duration } as MediaItem] : [])
     return {
       ...this.submitted(b),
       rejected: rejectedOut,

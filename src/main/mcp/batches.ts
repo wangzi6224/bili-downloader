@@ -35,6 +35,9 @@ export interface TaskQueue {
   off(event: 'update', fn: () => void): unknown
 }
 
+/** 仅在待展开和失败条目上保留选择，随批次写盘。 */
+type PendingItem = MediaItem & { requestedPages?: number[] }
+
 export interface Batch {
   id: string
   accountMid?: number
@@ -66,9 +69,9 @@ export interface Batch {
   /** 展开时因为风控、登录失效停下的原因 */
   error?: string
   /** 还没加入队列的条目，应用重启后可以接着处理 */
-  pending: MediaItem[]
+  pending: PendingItem[]
   /** 展开分P失败、没能加入队列的条目 */
-  failed: { item: MediaItem; reason: string }[]
+  failed: { item: PendingItem; reason: string }[]
   /** 按批次暂停后，之后才加入队列的任务也保持暂停 */
   paused?: boolean
   waitingForAccount?: boolean
@@ -79,7 +82,7 @@ export type NewBatch = Pick<
   Batch,
   'requestId' | 'fingerprint' | 'url' | 'title' | 'cover' | 'kind' | 'meta' | 'options' | 'dir' | 'skipDownloaded' | 'accountMid' | 'ytAccount' | 'dyAccount'
 > & {
-  items: MediaItem[]
+  items: PendingItem[]
   skipped: { downloaded: number; unavailable: number }
 }
 
@@ -104,6 +107,30 @@ const CHUNK = 10
 const MAX_FAILED = 50
 const MAX_FILES = 500
 const MAX_RUNNING = 20
+
+/** 按 BV + 页码取回真实 CID。缺失的分 P 才进入重试，不能回退到其他 BV 或整部视频。 */
+function selectedParts(chunk: PendingItem[], expanded: MediaItem[]): PendingItem[] {
+  return chunk.flatMap((source): PendingItem[] => {
+    const own = expanded.filter((i) => i.bvid === source.bvid)
+    if (!source.requestedPages) return own
+    const pages = new Map<number, MediaItem>()
+    for (const i of own) {
+      if (i.page && i.cid > 0 && i.key === `ugc:${source.bvid}:${i.cid}` && !i.unavailable) pages.set(i.page, i)
+    }
+    const selected: PendingItem[] = []
+    const missing: number[] = []
+    for (const page of source.requestedPages) {
+      const match = pages.get(page)
+      if (match) selected.push(match)
+      else missing.push(page)
+    }
+    if (missing.length) {
+      const unavailable = own.find((i) => i.unavailable)?.unavailable ?? t('mcpLookup.invalidParts', { pages: missing.join(', ') })
+      selected.push({ ...source, requestedPages: missing, unavailable })
+    }
+    return selected
+  })
+}
 
 /**
  * MCP 的批量下载。列表里的视频要逐个查接口才知道分P，几百个视频要好几分钟，
@@ -412,11 +439,13 @@ export class BatchManager extends EventEmitter {
     while (b.pending.length) {
       const gen = this.generation.get(b.id)
       const chunk = b.pending.slice(0, this.chunk)
+      const selecting = chunk.some((item) => item.requestedPages)
       const mid = b.accountMid
       const partition = mid === undefined ? undefined : this.accounts?.partition(mid)
       let items: MediaItem[]
       try {
-        items = await (this.accounts ? this.accounts.run(mid, () => this.expand(chunk)) : this.expand(chunk))
+        const inputs = selecting ? chunk.map(({ requestedPages: _, ...item }) => item) : chunk
+        items = await (this.accounts ? this.accounts.run(mid, () => this.expand(inputs)) : this.expand(inputs))
       } catch (e) {
         if (gen !== this.generation.get(b.id)) continue
         if (e instanceof AuthExpiredError && this.accounts && mid !== undefined
@@ -436,7 +465,7 @@ export class BatchManager extends EventEmitter {
       if (gen !== this.generation.get(b.id)) continue
       b.pending = b.pending.slice(chunk.length)
       b.processed += chunk.length
-      this.add(b, items)
+      this.add(b, selecting ? selectedParts(chunk, items) : items)
       this.changed()
     }
     b.state = 'ready'

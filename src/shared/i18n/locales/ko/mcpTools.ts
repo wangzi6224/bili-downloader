@@ -45,7 +45,8 @@ export default {
     '원래 배치가 아직 끝나지 않았을 때 같은 요청을 다시 제출하면 원래 배치를 반환합니다(deduplicated=true). request_id를 전달하면 멱등성 키를 명시적으로 지정할 수 있습니다.',
   downloadUrl: 'parse_link에서 사용한 것과 같은 링크. videos와 함께 사용할 수 없습니다',
   downloadVideos:
-    'BV 번호, av 번호, 영상 링크 또는 b23.tv 단축 링크(예: search_videos 결과의 url)를 하나의 배치로 묶습니다. 최대 {max}개이며, 그중 단축 링크와 av 번호는 최대 20개입니다. 각 영상은 모든 파트를 다운로드하며 링크의 p 매개변수는 적용되지 않습니다. 컬렉션, 즐겨찾기 폴더 같은 목록 링크는 url을 사용하세요',
+    'BV 번호, av 번호, 영상 링크 또는 b23.tv 단축 링크(예: search_videos 결과의 url)를 하나의 배치로 묶습니다. 최대 {max}개이며, 그중 단축 링크와 av 번호는 최대 20개입니다. 기본은 전체 파트이며 parts="url"에서만 p를 읽습니다. 컬렉션, 즐겨찾기 폴더 같은 목록 링크는 url을 사용하세요',
+  downloadParts: 'videos 전용. all은 전체(기본), first는 P1, [2,4]는 각 영상의 P2와 P4, url은 각 링크나 BV의 ?p=N 사용. 유효한 p가 없으면 해당 입력 제외',
   downloadBatchTitle: 'videos의 배치 이름이며, 영상이 여러 개일 때는 저장 폴더 이름이기도 합니다. 기본값: 영상이 하나면 그 제목, 여러 개면 “N개 영상”',
   downloadIds: 'parse_link가 반환한 항목 id(영상의 id는 그 영상의 모든 파트를 뜻함)',
   downloadAll: '모든 항목을 다운로드(최대 max_items개)',

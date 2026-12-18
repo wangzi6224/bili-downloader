@@ -48,7 +48,8 @@ export default {
     'While the original batch is unfinished, submitting the same request again returns the original batch (deduplicated=true); pass request_id to specify an idempotency key explicitly.',
   downloadUrl: 'The same link used with parse_link. Use either this or videos, not both',
   downloadVideos:
-    'BV IDs, av IDs, video URLs or b23.tv short links (e.g. the url from search_videos results), combined into one batch; at most {max}, of which at most 20 can be short links and av IDs. All parts of each video are downloaded and the p parameter in links has no effect; for list links such as collections and favorites folders, use url',
+    'BV IDs, av IDs, video URLs or b23.tv short links (e.g. the url from search_videos results), combined into one batch; at most {max}, of which at most 20 can be short links and av IDs. All parts are downloaded by default. Only parts="url" reads p; for list links such as collections and favorites folders, use url',
+  downloadParts: 'With videos only. all (default) downloads every part, first selects P1, [2,4] selects P2 and P4 per video, url reads ?p=N on each URL or BV and rejects inputs without a valid p',
   downloadBatchTitle:
     'Batch name for videos; with multiple videos it is also the name of the folder they are saved in. Default: the video’s title for one video, "N videos" for several',
   downloadIds: 'Item ids returned by parse_link (a video’s id means all of its parts)',

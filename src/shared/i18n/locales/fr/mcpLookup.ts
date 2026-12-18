@@ -21,6 +21,18 @@ export default {
   searchWeights:
     'Uniquement pour order=quality : ajuste les poids du score. Ne donnez que les éléments à modifier, les autres gardent leur valeur par défaut, et les poids sont normalisés automatiquement. relevance pertinence (rang dans le classement général de Bilibili), play vues, like taux de likes, favorite taux de favoris, comment taux de commentaires, danmaku taux de danmaku, recency plus récent = plus haut, duration plus long = plus haut (désactivé par défaut). Valeurs par défaut : relevance 0.3, play 0.2, like 0.12, favorite 0.12, comment 0.06, danmaku 0.05, recency 0.15, duration 0. Valeurs de 0 à {max} ; par exemple recency=40 favorise les vidéos récentes',
   searchDuration: 'Durée : moins de 10 minutes, 10 à 30 minutes, 30 à 60 minutes, plus de 60 minutes',
+  excludeDownloaded: 'Exclure les BV dont au moins une partie a été téléchargée localement par un compte (downloaded)',
+  includeParts: 'Consulter parts, first_part_duration en secondes et is_collection pour chaque vidéo',
+  includeQuality: 'Lire les données de P1 accessibles au compte actuel (max_qn, largeur, hauteur, short_side) et les parties',
+  compact: 'Omettre description, tags, URL et statistiques',
+  minDuration: 'Durée minimale en secondes incluse, sans compléter la page filtrée',
+  durationScope: 'Pour min_duration, first utilise P1 par défaut, total la durée totale',
+  minShortSide: 'Petit côté minimal de P1 en pixels. Vérifie la qualité et exclut les tailles inconnues. Pour télécharger cette partie, garder le même compte, qn=127 et le même ordre de codecs',
+  excludeCollections: 'Exclure les membres de collections, conserver les vidéos indépendantes en plusieurs parties',
+  excludeTitles: 'Exclure les titres contenant un de ces termes, sans tenir compte de la casse',
+  categories: 'Correspondance exacte avec un des noms de catégorie',
+  videoMismatch: 'La vidéo reçue ne correspond pas à {bvid}. Réessayez.',
+  invalidParts: 'Impossible de vérifier les parties du BV demandé ({pages})',
   searchAfter: 'Date de publication au plus tôt ce jour-là (YYYY-MM-DD, heure de Pékin)',
   searchBefore: 'Date de publication au plus tard ce jour-là (YYYY-MM-DD, heure de Pékin, jour inclus)',
 
@@ -67,7 +79,7 @@ export default {
   weightValue: '{key}.{name} doit être un nombre entre 0 et {max}',
   weightsZero: 'Les poids de {key} ne peuvent pas tous être à 0',
   totalCapped: 'total a atteint la limite de Bilibili ({cap}), ce n’est pas le nombre réel',
-  downloadTip: 'Pour télécharger, passez l’url à download_batch ; pour plusieurs vidéos, mettez-les dans videos',
+  downloadTip: 'Passer les bvid à download_batch dans videos',
   videosMissing: 'Paramètre videos manquant',
   infoTooMany: '{max} vidéos au maximum par requête ; répartissez-les en plusieurs requêtes',
   notAttempted: {

@@ -21,6 +21,18 @@ export default {
   searchWeights:
     'Only for order=quality: adjust the scoring weights. Give only the items to change; the rest keep their defaults, and weights are normalized automatically. relevance (rank in Bilibili’s overall ranking), play views, like like rate, favorite favorite rate, comment comment rate, danmaku danmaku rate, recency newer is higher, duration longer is higher (off by default). Defaults: relevance 0.3, play 0.2, like 0.12, favorite 0.12, comment 0.06, danmaku 0.05, recency 0.15, duration 0. Values 0–{max}; for example recency=40 favors new videos',
   searchDuration: 'Duration: under 10 minutes, 10–30 minutes, 30–60 minutes, over 60 minutes',
+  excludeDownloaded: 'Exclude BVs where any part was downloaded locally by any account (downloaded)',
+  includeParts: 'Look up parts, first_part_duration in seconds and is_collection per video',
+  includeQuality: 'Check P1 max_qn, width, height and short_side available to this account. Includes parts',
+  compact: 'Omit description, tags, URL and statistics',
+  minDuration: 'Minimum seconds inclusive. Filters the current page without refilling it',
+  durationScope: 'first (default) uses P1, total uses full duration. Only affects min_duration',
+  minShortSide: 'Minimum P1 short side in pixels. Checks quality and excludes unknown sizes. For the same part, use the same account, qn=127 and the same codec order when downloading',
+  excludeCollections: 'Exclude collection members. Keep standalone multipart videos',
+  excludeTitles: 'Exclude titles containing any of these strings, ignoring case',
+  categories: 'Match any exact category name',
+  videoMismatch: 'The returned video does not match {bvid}. Try again.',
+  invalidParts: 'Cannot verify the requested BV parts ({pages})',
   searchAfter: 'Published on or after this date (YYYY-MM-DD, Beijing time)',
   searchBefore: 'Published on or before this date (YYYY-MM-DD, Beijing time, inclusive)',
 
@@ -67,7 +79,7 @@ export default {
   weightValue: '{key}.{name} must be a number between 0 and {max}',
   weightsZero: 'The weights in {key} can’t all be 0',
   totalCapped: 'total has reached Bilibili’s cap of {cap} and is not the real total',
-  downloadTip: 'To download, pass the url to download_batch; put multiple videos in videos',
+  downloadTip: 'Pass bvid values to download_batch in videos',
   videosMissing: 'Missing parameter videos',
   infoTooMany: 'At most {max} videos per lookup; split them into several queries',
   notAttempted: {

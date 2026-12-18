@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setLanguage } from '@shared/i18n'
+import { LANGS, setLanguage } from '@shared/i18n'
 import { installedSkillVersion, removeSkill, SKILL_DESCRIPTION, SKILL_NAMES, skillMarkdown, writeSkill, YT_SKILL_DESCRIPTION, YT_SKILL_NAME, ytSkillMarkdown, DY_SKILL_DESCRIPTION, DY_SKILL_NAME, dySkillMarkdown } from './skill'
 
 let root: string
@@ -60,6 +60,13 @@ describe('搜索选片', () => {
     try {
       setLanguage('en')
       expect(skillMarkdown('1.2.3')).toContain('## Picking videos')
+      for (const lang of LANGS) {
+        setLanguage(lang)
+        const md = skillMarkdown('1.2.3')
+        for (const term of ['compact=true', 'exclude_downloaded=true', 'min_duration', 'min_short_side', 'parts="first"', '[2,4]', '?p=N']) {
+          expect(md).toContain(term)
+        }
+      }
     } finally {
       setLanguage('zh-CN')
     }

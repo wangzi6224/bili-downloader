@@ -1,6 +1,8 @@
 import { t } from '@shared/i18n'
+import { DEFAULT_OPTIONS } from '@shared/options'
 import { api, BiliError } from './http'
 import { toSeconds } from './lists'
+import { getUgcPlayInfo, pickVideoStream } from './playurl'
 import { expandShort } from './resolve'
 import { fetchPlayerMeta, fetchSubtitleLines } from './subtitle'
 
@@ -412,12 +414,24 @@ export async function fetchSummary(bvid: string, cid: number, upMid: number | un
   }
 }
 
+/** 只保留有下载地址的最高档位。缓存摘要，不缓存签名地址或登录信息。 */
+async function fetchBestQuality(bvid: string, cid: number, codecOrder = DEFAULT_OPTIONS.codecOrder) {
+  const info = await getUgcPlayInfo({ bvid, cid }, 127, QUIET)
+  if (info.is_drm || info.drm_type || info.is_preview) return null
+  const best = pickVideoStream(info, 127, codecOrder)
+  if (!best) return null
+  const width = best.width && best.width > 0 ? best.width : null
+  const height = best.height && best.height > 0 ? best.height : null
+  return { max_qn: best.id, width, height, short_side: width && height ? Math.min(width, height) : null }
+}
+
 /** 工具层用到的接口，测试时整个换掉 */
 export const biliLookup = {
   searchVideos,
   searchUsers,
   fetchCategory,
   fetchVideoDetail,
+  fetchBestQuality,
   fetchComments,
   fetchCommentReplies,
   fetchSummary,

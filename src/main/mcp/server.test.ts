@@ -364,6 +364,81 @@ describe('JSON-RPC 方法', () => {
 })
 
 describe('和真实的工具一起', () => {
+  it('HTTP 候选池第二页登录失效时向调用方返回登录错误，停止探测', async () => {
+    const { selectionFixture } = await import('../../test/selectionFixture')
+    const { AuthExpiredError } = await import('../bili/http')
+    const f = selectionFixture()
+    const s = new McpServer(f.tools)
+    const port = await freePort()
+    try {
+      f.searchVideos.mockResolvedValueOnce({ total: 60, pages: 2, list: [
+        { bvid: 'BV1000000001', title: '办公室', duration: 99, tags: [], description: '' }
+      ] }).mockRejectedValueOnce(new AuthExpiredError())
+      await s.apply({ enabled: true, port, token: TOKEN })
+      const reply = await send({ port, body: JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'tools/call',
+        params: { name: 'search_videos', arguments: { keyword: '办公室', order: 'quality', pool: 60, min_short_side: 720 } }
+      }) })
+      expect(reply.body.result).toMatchObject({ isError: true, structuredContent: { error: { code: 'NOT_LOGGED_IN' } } })
+      expect(f.searchVideos).toHaveBeenCalledTimes(2)
+      expect(f.fetchVideoDetail).not.toHaveBeenCalled()
+      expect(f.fetchBestQuality).not.toHaveBeenCalled()
+    } finally {
+      await s.stop()
+      f.dispose()
+    }
+  })
+
+  it('HTTP 选片只需七次搜索和一次提交，离线定义与在线一致', async () => {
+    const { selectionFixture } = await import('../../test/selectionFixture')
+    const { activeScope, setActiveScope } = await import('../auth/scope')
+    const previous = activeScope()
+    const f = selectionFixture()
+    const s = new McpServer(f.tools)
+    const port = await freePort()
+    const calls: string[] = []
+    const invoke = async (name: string, args: Record<string, unknown>) => {
+      calls.push(name)
+      const r = await send({ port, body: JSON.stringify({ jsonrpc: '2.0', id: calls.length, method: 'tools/call', params: { name, arguments: args } }) })
+      expect(r.body.result.isError).toBeFalsy()
+      expect(JSON.parse(r.body.result.content[0].text)).toEqual(r.body.result.structuredContent)
+      return r.body.result.structuredContent
+    }
+    try {
+      setActiveScope({ partition: 'test', mid: 42 })
+      await s.apply({ enabled: true, port, token: TOKEN })
+      const list = await send({ port, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+      expect(list.body.result.tools).toEqual(s.manifest().tools)
+      expect(s.manifest().instructions).toContain('min_short_side')
+      const videos: string[] = []
+      for (let i = 1; i <= 7; i++) {
+        const result = await invoke('search_videos', { keyword: String(i), limit: 15, compact: true, exclude_downloaded: true,
+          exclude_title_keywords: ['中配'], min_duration: 35, min_short_side: 720 })
+        expect(result).toMatchObject({ filtered_count: 14, videos: [{ downloaded: false, parts: 2, first_part_duration: 35, short_side: 1080 }] })
+        expect(result.account_mid).toBe(42)
+        expect(result.videos[0]).not.toHaveProperty('description')
+        videos.push(result.videos[0].bvid)
+      }
+      const batch = await invoke('download_batch', { videos, parts: 'first', qn: 127 })
+      expect(calls).toEqual([...Array(7).fill('search_videos'), 'download_batch'])
+      expect(f.parseAll).not.toHaveBeenCalled()
+      expect(f.probeQuality).not.toHaveBeenCalled()
+      expect(f.fetchVideoDetail).toHaveBeenCalledTimes(7)
+      expect(f.fetchBestQuality).toHaveBeenCalledTimes(7)
+      expect(f.fetchBestQuality).toHaveBeenCalledWith(videos[0], 11, ['hevc', 'avc', 'av1'])
+      expect(f.queue.list()[0].options.codecOrder).toEqual(['hevc', 'avc', 'av1'])
+      const status = await invoke('get_batch_status', { batch_id: batch.batch_id })
+      expect(status.counts.queued).toBe(7)
+      expect(f.queue.list().map((task) => task.item.key)).toEqual(videos.map((bv) => `ugc:${bv}:11`))
+      expect(batch.account_mid).toBe(42)
+      expect(f.queue.list().every((task) => task.accountMid === 42 && task.options.qn === 127)).toBe(true)
+    } finally {
+      setActiveScope(previous)
+      await s.stop()
+      f.dispose()
+    }
+  })
+
   it('通过 HTTP 走完解析、批量下载、查看进度、批量暂停', async () => {
     const { mkdtempSync, rmSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')

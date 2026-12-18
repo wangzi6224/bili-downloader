@@ -20,6 +20,18 @@ export default {
   searchWeights:
     'Solo per order=quality: regola i pesi del punteggio. Indica solo le voci da cambiare, le altre restano predefinite e i pesi vengono normalizzati automaticamente. relevance pertinenza (posizione nella classifica generale di Bilibili), play visualizzazioni, like tasso di like, favorite tasso di preferiti, comment tasso di commenti, danmaku tasso di danmaku, recency più recente = più alto, duration più lungo = più alto (disattivato per impostazione predefinita). Valori predefiniti: relevance 0.3, play 0.2, like 0.12, favorite 0.12, comment 0.06, danmaku 0.05, recency 0.15, duration 0. Valori da 0 a {max}; ad esempio recency=40 favorisce i video recenti',
   searchDuration: 'Durata: meno di 10 minuti, 10–30 minuti, 30–60 minuti, oltre 60 minuti',
+  excludeDownloaded: 'Escludi i BV con almeno una parte scaricata in locale da qualsiasi account (downloaded)',
+  includeParts: 'Cerca parts, first_part_duration in secondi e is_collection per ogni video',
+  includeQuality: 'Verifica max_qn, larghezza, altezza e short_side disponibili per P1 con questo account e cerca le parti',
+  compact: 'Ometti descrizione, tag, URL e statistiche',
+  minDuration: 'Durata minima in secondi inclusa. Filtra solo la pagina corrente',
+  durationScope: 'Per min_duration, first usa P1 (predefinito), total la durata totale',
+  minShortSide: 'Lato corto minimo di P1 in pixel. Verifica la qualità ed esclude le dimensioni sconosciute. Per scaricare la stessa parte, usa lo stesso account, qn=127 e lo stesso ordine dei codec',
+  excludeCollections: 'Escludi le raccolte, mantieni i video autonomi con più parti',
+  excludeTitles: 'Escludi titoli con almeno uno dei termini, ignorando le maiuscole',
+  categories: 'Corrispondenza esatta con un nome di categoria',
+  videoMismatch: 'Il video ricevuto non corrisponde a {bvid}. Riprova.',
+  invalidParts: 'Impossibile verificare le parti del BV richiesto ({pages})',
   searchAfter: 'Data di pubblicazione non precedente a questo giorno (YYYY-MM-DD, ora di Pechino)',
   searchBefore: 'Data di pubblicazione non successiva a questo giorno (YYYY-MM-DD, ora di Pechino, giorno incluso)',
 
@@ -67,7 +79,7 @@ export default {
   weightValue: '{key}.{name} deve essere un numero tra 0 e {max}',
   weightsZero: 'I pesi in {key} non possono essere tutti 0',
   totalCapped: 'total ha raggiunto il limite di Bilibili di {cap}: non è il totale reale',
-  downloadTip: 'Per scaricare passa url a download_batch; più video vanno in videos',
+  downloadTip: 'Passa i bvid a download_batch in videos',
   videosMissing: 'Parametro mancante: videos',
   infoTooMany: 'Al massimo {max} video per chiamata: dividi la richiesta',
   notAttempted: {

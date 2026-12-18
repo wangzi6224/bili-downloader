@@ -45,7 +45,8 @@ export default {
     '原批次还没结束时，同样的请求再提交会返回原来的批次（deduplicated=true）；传 request_id 可以明确指定幂等键。',
   downloadUrl: '和 parse_link 用的同一个链接。和 videos 只能用一个',
   downloadVideos:
-    'BV 号、av 号、视频链接或 b23.tv 短链（例如 search_videos 结果里的 url），合成一个批次，最多 {max} 个，其中短链和 av 号最多 20 个。每个视频下载全部分P，链接里的 p 参数不生效；合集、收藏夹这类列表链接用 url',
+    'BV 号、av 号、视频链接或 b23.tv 短链（例如 search_videos 结果里的 url），合成一个批次，最多 {max} 个，其中短链和 av 号最多 20 个。默认下载全部分 P，仅 parts="url" 读取链接中的 p；合集、收藏夹这类列表链接用 url',
+  downloadParts: '仅配合 videos。all 默认下载全部，first 只下 P1，数组如 [2,4] 选每个视频的 P2、P4，url 按每条链接或 BV 的 ?p=N 选 P，缺少有效 p 的输入会被拒绝',
   downloadBatchTitle: 'videos 的批次名，多个视频时也是保存的文件夹名。默认：一个视频用它的标题，多个用“N 个视频”',
   downloadIds: 'parse_link 返回的条目 id（视频的 id 表示它的全部分P）',
   downloadAll: '下载全部条目（最多 max_items 条）',

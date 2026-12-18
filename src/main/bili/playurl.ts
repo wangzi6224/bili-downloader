@@ -54,18 +54,20 @@ function codecOf(s: DashStream): CodecPref | undefined {
 }
 
 export const streamUrls = (s: DashStream): string[] =>
-  [s.baseUrl ?? s.base_url, ...(s.backupUrl ?? s.backup_url ?? [])].filter((u): u is string => Boolean(u))
+  [s.baseUrl || s.base_url, ...(s.backupUrl ?? s.backup_url ?? [])].filter((u): u is string => !!u?.trim())
 
 const PARAMS = { fnval: 4048, fnver: 0, fourk: 1 }
 
+export function getUgcPlayInfo(item: Pick<MediaItem, 'bvid' | 'cid'>, qn: number, opts: { quietAuth?: boolean; noRiskRetry?: boolean } = {}) {
+  return api<PlayInfo>(
+    'https://api.bilibili.com/x/player/wbi/playurl',
+    { bvid: item.bvid, cid: item.cid, qn, ...PARAMS },
+    { wbi: true, ...opts }
+  )
+}
+
 export async function getPlayInfo(item: MediaItem, qn: number): Promise<PlayInfo> {
-  if (item.kind === 'ugc') {
-    return api<PlayInfo>(
-      'https://api.bilibili.com/x/player/wbi/playurl',
-      { bvid: item.bvid, cid: item.cid, qn, ...PARAMS },
-      { wbi: true }
-    )
-  }
+  if (item.kind === 'ugc') return getUgcPlayInfo(item, qn)
   if (item.kind === 'cheese') {
     let c: PlayInfo
     try {
@@ -212,6 +214,20 @@ function pickAudio(dash: NonNullable<PlayInfo['dash']>, pref: AudioPref, output:
 
 const CODEC_LABEL: Record<CodecPref, string> = { avc: 'AVC', hevc: 'HEVC', av1: 'AV1' }
 
+/** 选片和下载共用同一条规则。没有任何地址的流不能参与档位或编码选择。 */
+export function pickVideoStream(info: PlayInfo, qn: number, codecOrder: readonly CodecPref[]): DashStream | undefined {
+  const available = (info.dash?.video ?? []).filter((stream) => streamUrls(stream).length > 0)
+  if (!available.length) return undefined
+  const levels = [...new Set(available.map((v) => v.id))].sort((x, y) => y - x)
+  const target = levels.find((q) => q <= qn) ?? levels[levels.length - 1]
+  const candidates = available.filter((v) => v.id === target)
+  for (const codec of codecOrder) {
+    const match = candidates.find((v) => codecOf(v) === codec)
+    if (match) return match
+  }
+  return candidates[0]
+}
+
 /** 按“不高于目标清晰度的最高档 + 编码优先级 + 音质偏好”选流 */
 export function pickStreams(info: PlayInfo, o: PickOptions): Picked {
   const dash = info.dash
@@ -230,11 +246,9 @@ export function pickStreams(info: PlayInfo, o: PickOptions): Picked {
     return { audio: a.audio, audioKind: a.kind, qualityLabel, quality, codec: '', container, notes }
   }
 
-  const levels = [...new Set(dash.video.map((v) => v.id))].sort((x, y) => y - x)
-  if (!levels.length) throw new UnsupportedError(t('bili.noVideoStream'))
-  const target = levels.find((q) => q <= o.qn) ?? levels[levels.length - 1]
-  const candidates = dash.video.filter((v) => v.id === target)
-  const video = o.codecOrder.map((c) => candidates.find((v) => codecOf(v) === c)).find(Boolean) ?? candidates[0]
+  const video = pickVideoStream(info, o.qn, o.codecOrder)
+  if (!video) throw new UnsupportedError(t('bili.noVideoStream'))
+  const target = video.id
   const codec = codecOf(video)
   if (codec && codec !== o.codecOrder[0]) {
     notes.push(t('bili.codecFallback', { wanted: CODEC_LABEL[o.codecOrder[0]], actual: CODEC_LABEL[codec] }))

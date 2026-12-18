@@ -49,7 +49,8 @@ export default {
     'Tant que le lot d’origine n’est pas terminé, soumettre la même requête renvoie ce lot (deduplicated=true) ; passez request_id pour fixer explicitement la clé d’idempotence.',
   downloadUrl: 'Le même lien que pour parse_link. Ne peut pas être utilisé avec videos',
   downloadVideos:
-    'Identifiants BV, identifiants av, liens de vidéos ou liens courts b23.tv (par exemple les url des résultats de search_videos), réunis en un seul lot, {max} au maximum, dont 20 liens courts et identifiants av au maximum. Toutes les parties de chaque vidéo sont téléchargées, le paramètre p du lien est ignoré ; pour les listes comme les collections ou les dossiers de favoris, utilisez url',
+    'Identifiants BV, identifiants av, liens de vidéos ou liens courts b23.tv (par exemple les url des résultats de search_videos), réunis en un seul lot, {max} au maximum, dont 20 liens courts et identifiants av au maximum. Toutes les parties par défaut. Seul parts="url" lit p ; pour les listes comme les collections ou les dossiers de favoris, utilisez url',
+  downloadParts: 'Avec videos uniquement. all (par défaut) prend tout, first prend P1, [2,4] prend P2 et P4 par vidéo, url lit ?p=N pour chaque lien ou BV et rejette les entrées sans p valide',
   downloadBatchTitle:
     'Nom du lot pour videos, qui sert aussi de nom de dossier quand il y a plusieurs vidéos. Par défaut : le titre de la vidéo s’il n’y en a qu’une, « N vidéos » sinon',
   downloadIds: 'id d’éléments renvoyés par parse_link (l’id d’une vidéo désigne toutes ses parties)',

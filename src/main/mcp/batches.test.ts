@@ -263,6 +263,26 @@ describe('提交', () => {
 })
 
 describe('重启、重复提交、继续、重试、取消', () => {
+  it('指定分 P 写盘恢复，缺失时只重试缺的 P，已入队 P 不再提交', async () => {
+    const input = { ...lazy('BV1'), requestedPages: [2, 4] }
+    const b = make().submit(request([input]))
+    saved()
+    await settle()
+    const resumed = make()
+    const restored = resumed.find(b.id)!
+    expect(restored.pending[0].requestedPages).toEqual([2, 4])
+    const part = (page: number) => mediaItem(`ugc:BV1:${page}`, { bvid: 'BV1', cid: page, page })
+    expand.mockResolvedValueOnce([part(1), part(2)])
+    expect(resumed.resume(restored)).toBe(true)
+    await settle()
+    expect(restored.failed[0].item.requestedPages).toEqual([4])
+    expand.mockResolvedValueOnce([part(1), part(2), part(4)])
+    expect(resumed.retryFailed(restored)).toBe(1)
+    await settle()
+    expect(queue.enqueue.mock.calls.map(([req]) => req.items.map((i) => i.page))).toEqual([[2], [4]])
+    expect(restored.failed).toEqual([])
+  })
+
   it('重启时还在展开的批次标记为中断，残缺的记录丢掉；继续后接着处理', async () => {
     const pending = [lazy('BV9')]
     writeFileSync(

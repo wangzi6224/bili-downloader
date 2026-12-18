@@ -50,6 +50,7 @@ const api = {
   searchVideos: vi.fn(),
   searchUsers: vi.fn(),
   fetchCategory: vi.fn(),
+  fetchBestQuality: vi.fn(),
   fetchVideoDetail: vi.fn(),
   fetchComments: vi.fn(),
   fetchCommentReplies: vi.fn(),
@@ -252,6 +253,21 @@ describe('search_videos 排序', () => {
     api.searchVideos.mockImplementation(async (q: { page: number }) => ({ total: 500, pages: 10, list: many((q.page - 1) * 50, 50) }))
     const r = await call('search_videos', { keyword: '猫', order: 'duration', pool: 70 })
     expect(r.pool_size).toBe(70)
+  })
+
+  it.each(['NOT_LOGGED_IN', 'RATE_LIMITED', 'VERIFY_REQUIRED'] as const)('第二页 %s 时终止，保留原错误，不再探测或缓存残缺候选', async (code) => {
+    const { ToolError } = await import('./format')
+    const error = code === 'NOT_LOGGED_IN' ? new AuthExpiredError()
+      : code === 'RATE_LIMITED' ? new BiliError('限流', -412) : new ToolError(code, '需要验证')
+    api.searchVideos.mockResolvedValueOnce({ total: 80, pages: 2, list: [video()] }).mockRejectedValueOnce(error)
+    const args = { keyword: '办公室', pool: 80, order: 'quality', include_quality: true }
+    await expect(call('search_videos', args)).rejects.toBe(error)
+    expect(api.fetchVideoDetail).not.toHaveBeenCalled()
+    expect(api.fetchBestQuality).not.toHaveBeenCalled()
+    now += 31_000
+    api.searchVideos.mockResolvedValue({ total: 0, pages: 1, list: [] })
+    expect((await call('search_videos', args)).videos).toEqual([])
+    expect(api.searchVideos).toHaveBeenCalledTimes(3)
   })
 
   it('第二页失败：用第一页排序、提示候选不全，而且不缓存', async () => {
@@ -767,5 +783,123 @@ describe('resolveBvids', () => {
     api.fetchVideoDetail.mockRejectedValue(new BiliError('被拦截', -412))
     await expect(tools.resolveBvids(['av1', 'av2'])).rejects.toMatchObject({ message: '被拦截' })
     expect(api.fetchVideoDetail).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('批量选片', () => {
+  const pick = (args: Record<string, unknown> = {}) => call('search_videos', { keyword: '办公室', ...args })
+  const list = (n: number) => Array.from({ length: n }, (_, i) => video({
+    bvid: `BV${i}`, title: '办公室', category: '影视剪辑', duration: 5002
+  }))
+  const hd = { max_qn: 64, width: 720, height: 1280, short_side: 720 }
+
+  it('缓存候选池也重读本机历史，任一 P 算下载过，其他平台不算', async () => {
+    let keys = Array.from({ length: 151 }, (_, i) => `ugc:BV${i}:${i + 200}`)
+    keys.push('yt:BV151:1')
+    tools = new LookupTools(api as unknown as Lookup, authState, { gapMs: 0 }, () => keys)
+    api.searchVideos.mockResolvedValue({ total: 2, pages: 1, list: [list(1)[0], video({ bvid: 'BV151' })] })
+    const args = { order: 'quality', limit: 2 }
+    expect((await pick(args)).videos).toMatchObject([{ downloaded: true }, { downloaded: false }])
+    keys = ['ugc:BV151:22']
+    expect(await pick({ ...args, exclude_downloaded: true })).toMatchObject({ filtered_count: 1, videos: [{ bvid: 'BV0' }] })
+    expect(api.searchVideos).toHaveBeenCalledTimes(1)
+    expect(api.fetchVideoDetail).not.toHaveBeenCalled()
+    expect(api.fetchBestQuality).not.toHaveBeenCalled()
+  })
+
+  it('按原页先筛历史、标题、分区，再筛合集、实际 P1、短边，空页可翻页', async () => {
+    tools = new LookupTools(api as unknown as Lookup, authState, { gapMs: 0 }, () => ['ugc:BV0:22'])
+    const rows = list(8)
+    rows[1].title = '影视中配'
+    rows[2].category = '教程'
+    api.searchVideos.mockResolvedValue({ total: 100, pages: 10, list: rows })
+    api.fetchVideoDetail.mockImplementation(async ({ bvid }) => detail({
+      bvid, season: bvid === 'BV3' ? { id: 1, title: '合集' } : undefined,
+      pages: [{ page: 2, cid: 22, duration: 4900 }, { page: 1, cid: 11, duration: bvid === 'BV4' ? 35 : 60 }]
+    }))
+    api.fetchBestQuality.mockImplementation(async (bv) => bv === 'BV5' ? { ...hd, short_side: 719 } : bv === 'BV6' ? null : hd)
+    const args = { exclude_downloaded: true, exclude_title_keywords: ['中配', 'AE'], categories: ['电影', '影视剪辑'],
+      exclude_collections: true, min_duration: 60, min_short_side: 720, compact: true }
+    const r = await pick(args)
+    expect(r).toMatchObject({ total: 100, next_page: 2, filtered_count: 7 })
+    expect(r.videos).toEqual([{ bvid: 'BV7', title: '办公室', author: undefined, category: '影视剪辑', downloaded: false,
+      duration: 5002, parts: 2, first_part_duration: 60, is_collection: false, ...hd }])
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(5)
+    expect(api.fetchBestQuality.mock.calls.map(([bv, cid]) => [bv, cid])).toEqual([['BV5', 11], ['BV6', 11], ['BV7', 11]])
+    expect(await pick({ ...args, min_short_side: 721 })).toMatchObject({ videos: [], next_page: 2, filtered_count: 8 })
+    expect(api.fetchBestQuality).toHaveBeenCalledTimes(3)
+    expect(api.searchVideos).toHaveBeenCalledTimes(2)
+  })
+
+  it('按总时长无需联网查 P1，默认按第一 P，普通多 P 与合集分开', async () => {
+    api.searchVideos.mockResolvedValue({ total: 1, pages: 1, list: list(1) })
+    expect((await pick({ min_duration: 5002, duration_scope: 'total' })).videos).toHaveLength(1)
+    expect((await pick({ min_duration: 5003, duration_scope: 'total' })).videos).toEqual([])
+    expect(api.fetchVideoDetail).not.toHaveBeenCalled()
+    api.fetchVideoDetail.mockResolvedValue(detail({ bvid: 'BV0', season: { id: 1, title: '系列' } }))
+    expect((await pick({ min_duration: 21 })).videos).toEqual([])
+    expect((await pick({ include_parts: true })).videos[0]).toMatchObject({ parts: 2, is_collection: true, first_part_duration: 20 })
+    expect(api.fetchBestQuality).not.toHaveBeenCalled()
+  })
+
+  it('串 BV 的响应不会污染共享详情缓存，立即重查拿到正确结果并正常复用', async () => {
+    const bv = 'BV1000000000'
+    api.fetchVideoDetail.mockResolvedValueOnce(detail({ bvid: 'BV1sLe36hE6m' }))
+    expect(await pick({ min_duration: 10 })).toMatchObject({ failed_count: 1, videos: [] })
+    expect((await call('get_video_info', { videos: [bv] })).videos[0].bvid).toBe(bv)
+    expect((await pick({ min_duration: 10 })).videos).toMatchObject([{ bvid: bv, first_part_duration: 20 }])
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(2)
+  })
+
+  it('并发详情查询共用同一次请求，错误 BV 对每个使用者都不可见', async () => {
+    api.fetchVideoDetail.mockResolvedValueOnce(detail({ bvid: 'BV1sLe36hE6m' }))
+    const read = () => call('get_video_info', { videos: ['BV1000000000'] })
+    const results = await Promise.allSettled([read(), read()])
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected'])
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(1)
+    expect((await read()).videos[0].bvid).toBe('BV1000000000')
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(2)
+  })
+
+  it('错 BV、缺 P1 与单条探测失败不冒充合格，风控立即停止并报告未查数量', async () => {
+    api.searchVideos.mockResolvedValue({ total: 5, pages: 1, list: list(5) })
+    api.fetchVideoDetail.mockResolvedValueOnce(detail({ bvid: 'BV1sLe36hE6m' }))
+      .mockResolvedValueOnce(detail({ bvid: 'BV1', pages: [] }))
+    api.fetchBestQuality.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new BiliError('限流', -412))
+    const r = await pick({ min_short_side: 720 })
+    expect(r).toMatchObject({ partial: true, failed_count: 4, unchecked_count: 1, filtered_count: 4, videos: [] })
+    expect(r.failures.at(-1)).toMatchObject({ bvid: 'BV3', code: 'RATE_LIMITED' })
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(4)
+    expect(api.fetchBestQuality).toHaveBeenCalledTimes(2)
+  })
+
+  it('只展示时保留未知值，质量失败不丢已核实的 P1，登录失效不再请求', async () => {
+    api.searchVideos.mockResolvedValue({ total: 4, pages: 1, list: list(4) })
+    api.fetchVideoDetail.mockRejectedValueOnce(new Error('unavailable'))
+    api.fetchBestQuality.mockResolvedValueOnce(null).mockRejectedValueOnce(new AuthExpiredError())
+    const r = await pick({ include_quality: true })
+    expect(r).toMatchObject({ failed_count: 2, unchecked_count: 1, filtered_count: 0, videos: [
+      { parts: null, short_side: null }, { parts: 2, width: null }, { first_part_duration: 20, max_qn: null }
+    ] })
+  })
+
+  it('画质按会话、BV 和 CID 隔离，失败可重试，十分钟后重查', async () => {
+    const { inAuthScope } = await import('../auth/scope')
+    const read = (partition: string) => inAuthScope({ partition }, () => pick({ include_quality: true, min_duration: 10 }))
+    api.fetchBestQuality.mockRejectedValueOnce(new Error('临时错误')).mockResolvedValue(hd)
+    expect((await read('a')).videos[0].short_side).toBeNull()
+    expect((await read('a')).videos[0].short_side).toBe(720)
+    await read('a')
+    await read('b')
+    now += 600001
+    await read('a')
+    expect(api.fetchBestQuality).toHaveBeenCalledTimes(4)
+    expect(api.fetchVideoDetail).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([{ min_duration: -1 }, { duration_scope: 'bad' }, { min_short_side: 1.5 }, { include_quality: 1 },
+    { compact: 'yes' }, { categories: [2] }, { exclude_title_keywords: [false] }])('非法参数在联网前报错 %o', async (args) => {
+    await expect(pick(args)).rejects.toMatchObject({ code: 'INVALID_ARGS' })
+    expect(api.searchVideos).not.toHaveBeenCalled()
   })
 })

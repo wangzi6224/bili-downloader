@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_OPTIONS } from '@shared/options'
+import type { PlayInfo } from './playurl'
 
 type Params = Record<string, unknown>
 const api = vi.hoisted(() => vi.fn<(url: string, params?: Params, opts?: Record<string, unknown>) => Promise<unknown>>())
@@ -321,5 +323,61 @@ describe('biliLookup', () => {
     await fetchSummary('BV1', 2, 3)
     for (const [, , opts] of api.mock.calls) expect(opts).toMatchObject(QUIET)
     expect(api).toHaveBeenCalledTimes(6)
+  })
+})
+
+describe('选片实际画质', () => {
+  const avc = { id: 64, codecs: 'avc1', codecid: 7, bandwidth: 100, width: 1280, height: 716, baseUrl: 'avc' }
+  const hevc = { ...avc, codecs: 'hev1', codecid: 12, height: 720, baseUrl: 'hevc' }
+
+  it('最高档和首选编码没有地址时，搜索和实际下载都回退到有备用地址的流', async () => {
+    const { pickStreams, streamUrls } = await import('./playurl')
+    const info: PlayInfo = { quality: 80, dash: { audio: null, video: [
+      { ...avc, id: 80, baseUrl: undefined }, { ...avc, baseUrl: '' },
+      { ...hevc, baseUrl: undefined, backup_url: ['backup'] }
+    ] } }
+    api.mockResolvedValue(info)
+    const best = await biliLookup.fetchBestQuality('BV1', 111)
+    const actual = pickStreams(info, { ...DEFAULT_OPTIONS, qn: 127 }).video!
+    expect(best).toMatchObject({ max_qn: 64, short_side: 720 })
+    expect(actual.id).toBe(best?.max_qn)
+    expect(streamUrls(actual)).toEqual(['backup'])
+    expect(actual.height).toBe(best?.short_side)
+  })
+
+  it('同档不同尺寸按实际编码偏好筛短边，切换偏好后不沿用旧画质缓存', async () => {
+    const { pickStreams } = await import('./playurl')
+    const { LookupTools } = await import('../mcp/lookupTools')
+    const info: PlayInfo = { quality: 64, dash: { audio: null, video: [hevc, avc] } }
+    api.mockImplementation(async (url) => {
+      if (url.includes('/search/')) return { numResults: 1, numPages: 1, result: [{ bvid: 'BV1000000000' }] }
+      if (url.includes('/view/detail')) return { View: { bvid: 'BV1000000000', pages: [{ page: 1, cid: 11 }] } }
+      return info
+    })
+    let codecOrder = DEFAULT_OPTIONS.codecOrder
+    const tools = new LookupTools(biliLookup, async () => ({ loggedIn: false }), { gapMs: 0, codecOrder: () => codecOrder })
+    const search = (min_short_side: number) => tools.call('search_videos', { keyword: '测试', include_quality: true, min_short_side })
+    const selected = () => pickStreams(info, { ...DEFAULT_OPTIONS, qn: 127, codecOrder }).video!
+    expect(selected().height).toBe(716)
+    expect((await search(720)).videos).toEqual([])
+    expect((await search(0)).videos).toMatchObject([{ short_side: selected().height }])
+    codecOrder = ['hevc', 'avc', 'av1']
+    expect(selected().height).toBe(720)
+    expect((await search(720)).videos).toMatchObject([{ short_side: selected().height }])
+    expect(api.mock.calls.filter(([url]) => url.includes('/playurl'))).toHaveLength(2)
+  })
+
+  it.each([[1280, 720, 720], [719, 1280, 719], [undefined, undefined, null]])('短边 %s × %s', async (width, height, short_side) => {
+    api.mockResolvedValue({ support_formats: [{ quality: 127 }], dash: { video: [
+      { id: 120, width: 3840, height: 2160 }, { id: 32, baseUrl: 'sd' },
+      { id: 64, backup_url: ['hd'], width, height }, { id: 64, base_url: 'other' }
+    ] } })
+    expect(await biliLookup.fetchBestQuality('BV1', 111)).toEqual({ max_qn: 64, width: width ?? null, height: height ?? null, short_side })
+    expect(api).toHaveBeenCalledWith(expect.stringContaining('/playurl'), expect.objectContaining({ bvid: 'BV1', cid: 111, qn: 127 }), WBI)
+  })
+
+  it.each([{ is_preview: 1 }, { is_drm: true }, { drm_type: 1 }, {}, { dash: { video: [] } }])('不可用画质 %o', async (data) => {
+    api.mockResolvedValue(data)
+    expect(await biliLookup.fetchBestQuality('BV2', 22)).toBeNull()
   })
 })
